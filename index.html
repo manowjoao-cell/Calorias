@@ -117,6 +117,7 @@ input,select,textarea{width:100%;padding:10px;border:1px solid var(--bd);border-
       <input id="wIn" type="number" inputmode="decimal" step="0.1" min="20" max="400" placeholder="kg de hoje">
       <button class="btn pri" id="wSave" style="flex:0 0 auto">Registrar</button>
     </div>
+    <div id="imcBox" class="sum"></div>
     <svg class="spark" id="wSpark" viewBox="0 0 300 70" preserveAspectRatio="none"></svg>
     <div class="sum" id="tdee"></div>
   </div>
@@ -358,6 +359,7 @@ function estimateTDEE(){
   return { ok: true, tdee: avgIn - slope * 7700, avgIn, slopeWeek: slope * 7, ws: ws.length, logged: logged.length };
 }
 function renderWeight(){
+  renderIMC();
   const tr = weightTrend();
   const last = tr[tr.length-1];
   $("#wLast").textContent = last ? `último: ${nf(last.kg,1)} kg (${dayName(last.date).toLowerCase()})` : "";
@@ -385,6 +387,39 @@ function renderWeight(){
     $("#tdee").innerHTML = `O gasto estimado aparece com pelo menos 3 pesagens em 10 dias ou mais e 10 dias com refeições registradas ` +
       `(agora: ${est.ws} pesagens, ${est.logged} dias).`;
   }
+}
+/* ---------- IMC ---------- */
+// Faixas da OMS para adultos
+const IMC_FAIXAS = [[18.5, "abaixo do peso"], [25, "peso normal"], [30, "sobrepeso"], [35, "obesidade grau I"], [40, "obesidade grau II"], [Infinity, "obesidade grau III"]];
+const imcFaixa = v => IMC_FAIXAS.find(([lim]) => v < lim)[1];
+function renderIMC(){
+  const box = $("#imcBox");
+  const h = +meta.height;
+  if (!h) {
+    box.innerHTML = `<div class="row" style="margin-top:6px"><input id="hIn" type="number" inputmode="numeric" min="100" max="250" placeholder="Sua altura em cm (para o IMC)"><button class="btn" id="hSave" style="flex:0 0 auto">Salvar</button></div>`;
+    $("#hSave").onclick = saveHeight;
+    return;
+  }
+  const ws = [...meta.weights].sort((a,b) => a.date.localeCompare(b.date));
+  const last = ws[ws.length - 1];
+  const m = h / 100, faixa = [18.5 * m * m, 24.9 * m * m];
+  let txt = "";
+  if (last) {
+    const imc = last.kg / (m * m);
+    txt = `IMC <b>${nf(imc, 1)}</b> · ${imcFaixa(imc)}<br>`;
+  } else txt = `Registre o peso para ver o IMC.<br>`;
+  box.innerHTML = txt + `Faixa de peso normal para ${nf(h)} cm: ${nf(faixa[0], 1)} a ${nf(faixa[1], 1)} kg · <a href="#" id="hEdit" style="color:var(--pri)">alterar altura</a>` +
+    `<br><span class="note">O IMC não separa músculo de gordura; serve como referência geral para adultos.</span>`;
+  $("#hEdit").onclick = ev => {
+    ev.preventDefault();
+    const v = prompt("Altura em cm:", h);
+    if (v !== null) { const n = parseFloat(String(v).replace(",", ".")); if (n >= 100 && n <= 250) { meta.height = Math.round(n); saveMeta(); markMetaDirty(); render(); } else alert("Digite a altura em cm, ex.: 175"); }
+  };
+}
+function saveHeight(){
+  const n = parseFloat(String($("#hIn").value).replace(",", "."));
+  if (!(n >= 100 && n <= 250)) return alert("Digite a altura em cm, ex.: 175");
+  meta.height = Math.round(n); saveMeta(); markMetaDirty(); render();
 }
 $("#wSave").onclick = () => {
   const kg = parseFloat(String($("#wIn").value).replace(",", "."));
