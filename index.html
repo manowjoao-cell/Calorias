@@ -1119,7 +1119,7 @@ $("#importIn").onchange = async ev => {
 
 /* ---------- Atualização do app ---------- */
 // Aumentar APP_VERSION a cada publicação. O app compara com a versão no servidor e oferece recarregar.
-const APP_VERSION = "2026-11-30.6";
+const APP_VERSION = "2026-11-30.7";
 async function remoteVersion(){
   // a consulta com parâmetro único evita o cache do navegador e do GitHub Pages
   const r = await fetch(`index.html?nv=${Date.now()}`, { cache: "no-store" });
