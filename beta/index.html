@@ -1,0 +1,955 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#14532d">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Calorias">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<title>Calorias</title>
+<style>
+:root{--bg:#f4f6f3;--card:#fff;--txt:#1b1f1c;--mut:#6b736d;--pri:#15803d;--pri2:#14532d;--warn:#c2410c;--bd:#e2e6e1;--r:14px}
+@media (prefers-color-scheme:dark){:root{--bg:#111412;--card:#1b201c;--txt:#e8ece9;--mut:#9aa39c;--bd:#2b322d;--pri:#22c55e;--pri2:#16a34a}}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+body{margin:0;font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:var(--bg);color:var(--txt);padding-bottom:calc(110px + env(safe-area-inset-bottom))}
+header{background:var(--pri2);color:#fff;padding:calc(14px + env(safe-area-inset-top)) 16px 14px;display:flex;align-items:center;justify-content:space-between;gap:8px}
+header h1{font-size:18px;margin:0}
+#syncTag{font-size:12px;opacity:.85;margin-left:auto}
+.ibtn{background:none;border:0;color:inherit;font-size:22px;padding:4px 8px;cursor:pointer}
+main{max-width:560px;margin:0 auto;padding:12px}
+.card{background:var(--card);border:1px solid var(--bd);border-radius:var(--r);padding:14px;margin-bottom:12px}
+.daynav{display:flex;align-items:center;justify-content:space-between;margin-bottom:8px}
+.daynav b{font-size:15px}
+.big{font-size:34px;font-weight:700;line-height:1}
+.mut{color:var(--mut);font-size:13px}
+.bar{height:10px;background:var(--bd);border-radius:6px;overflow:hidden;margin:10px 0 8px}
+.bar>div{height:100%;background:var(--pri);transition:width .3s}
+.bar.over>div{background:var(--warn)}
+.macros{display:flex;gap:14px;font-size:13px;color:var(--mut);flex-wrap:wrap}
+.macros b{color:var(--txt)}
+.meal h3{margin:0 0 6px;font-size:15px;display:flex;justify-content:space-between;align-items:center}
+.meal ul{list-style:none;margin:0;padding:0}
+.meal li{display:flex;justify-content:space-between;font-size:14px;padding:3px 0;color:var(--mut)}
+.meal .acts{display:flex;gap:6px;margin-top:8px}
+.btn{border:1px solid var(--bd);background:var(--card);color:var(--txt);border-radius:10px;padding:9px 12px;font-size:14px;cursor:pointer}
+.btn.pri{background:var(--pri);border-color:var(--pri);color:#fff;font-weight:600}
+.btn.sm{padding:5px 9px;font-size:12px}
+.btn.del{color:var(--warn)}
+.btn:disabled{opacity:.5}
+.fab{position:fixed;left:0;right:0;bottom:0;padding:10px 12px calc(10px + env(safe-area-inset-bottom));background:linear-gradient(transparent,var(--bg) 30%);display:flex;gap:8px;justify-content:center}
+.fab .btn{flex:1;max-width:220px;padding:14px;font-size:16px;border-radius:14px}
+.week{display:flex;align-items:flex-end;gap:6px;height:90px;margin-top:6px}
+.week div{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:flex-end;height:100%;font-size:10px;color:var(--mut)}
+.week span{width:100%;background:var(--pri);border-radius:4px 4px 0 0;min-height:2px}
+.week span.over{background:var(--warn)}
+.sum{margin-top:10px;font-size:13px;color:var(--mut);line-height:1.5}
+.sum b{color:var(--txt)}
+.spark{width:100%;height:70px;display:block;margin-top:8px}
+dialog{border:0;border-radius:18px;padding:0;width:min(560px,96vw);max-height:92vh;background:var(--card);color:var(--txt)}
+dialog::backdrop{background:rgba(0,0,0,.5)}
+.dlg{padding:16px;overflow:auto;max-height:92vh}
+.dlg h2{margin:0 0 12px;font-size:18px}
+.dlg h3{margin:18px 0 4px;font-size:15px;border-top:1px solid var(--bd);padding-top:14px}
+label{display:block;font-size:13px;color:var(--mut);margin:10px 0 4px}
+input,select,textarea{width:100%;padding:10px;border:1px solid var(--bd);border-radius:10px;background:var(--bg);color:var(--txt);font-size:15px;font-family:inherit}
+.row{display:flex;gap:8px;align-items:center}
+.item{border:1px solid var(--bd);border-radius:12px;padding:10px;margin-bottom:8px}
+.item .top{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.item .top input{font-weight:600}
+.stepper{display:flex;align-items:center;gap:6px;margin-top:8px;flex-wrap:wrap}
+.stepper input{width:76px;text-align:center}
+.stepper .k{margin-left:auto;font-weight:700}
+.medida{font-size:13px;color:var(--mut);margin-top:6px}
+.learned{font-size:12px;color:var(--pri);margin-top:4px}
+.preview{width:100%;max-height:220px;object-fit:cover;border-radius:12px;margin-bottom:8px}
+.spin{display:inline-block;width:18px;height:18px;border:3px solid var(--bd);border-top-color:var(--pri);border-radius:50%;animation:s 1s linear infinite;vertical-align:middle;margin-right:8px}
+@keyframes s{to{transform:rotate(360deg)}}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.chip{border:1px solid var(--bd);border-radius:20px;padding:7px 11px;font-size:13px;background:var(--bg);cursor:pointer;color:var(--txt)}
+.err{color:var(--warn);font-size:14px;margin:8px 0}
+.ok{color:var(--pri);font-size:14px;margin:8px 0}
+.foot{display:flex;gap:8px;margin-top:14px}
+.foot .btn{flex:1}
+.empty{text-align:center;color:var(--mut);padding:20px 0;font-size:14px}
+.note{font-size:12px;color:var(--mut);margin-top:6px;line-height:1.4}
+</style>
+</head>
+<body>
+<header>
+  <h1>Calorias</h1>
+  <span id="syncTag"></span>
+  <button class="ibtn" id="btnCfg" aria-label="Configurações">⚙️</button>
+</header>
+
+<main>
+  <div class="card">
+    <div class="daynav">
+      <button class="btn sm" id="prevDay">◀</button>
+      <b id="dayLabel"></b>
+      <button class="btn sm" id="nextDay">▶</button>
+    </div>
+    <div class="row" style="align-items:baseline;gap:6px">
+      <span class="big" id="totKcal">0</span><span class="mut" id="goalTxt"></span>
+    </div>
+    <div class="bar" id="bar"><div></div></div>
+    <div class="macros" id="macros"></div>
+  </div>
+
+  <div id="meals"></div>
+
+  <div class="card">
+    <div class="mut">Últimos 7 dias</div>
+    <div class="week" id="week"></div>
+    <div class="sum" id="weekSum"></div>
+  </div>
+
+  <div class="card">
+    <div class="row" style="justify-content:space-between">
+      <span class="mut">Peso</span>
+      <span class="mut" id="wLast"></span>
+    </div>
+    <div class="row" style="margin-top:8px">
+      <input id="wIn" type="number" inputmode="decimal" step="0.1" min="20" max="400" placeholder="kg de hoje">
+      <button class="btn pri" id="wSave" style="flex:0 0 auto">Registrar</button>
+    </div>
+    <svg class="spark" id="wSpark" viewBox="0 0 300 70" preserveAspectRatio="none"></svg>
+    <div class="sum" id="tdee"></div>
+  </div>
+</main>
+
+<div class="fab">
+  <button class="btn" id="btnQuick">⭐ Repetir</button>
+  <button class="btn" id="btnGallery" style="flex:0 0 auto">🖼️ Galeria</button>
+  <button class="btn pri" id="btnPhoto">📷 Fotografar</button>
+</div>
+<input type="file" id="fileIn" accept="image/*" capture="environment" hidden>
+<input type="file" id="galIn" accept="image/*" hidden>
+<input type="file" id="barIn" accept="image/*" capture="environment" hidden>
+
+<!-- Revisão da refeição -->
+<dialog id="dlgMeal"><div class="dlg">
+  <h2 id="mealTitle">Refeição</h2>
+  <img id="prev" class="preview" hidden alt="">
+  <div id="status"></div>
+  <div id="items"></div>
+  <button class="btn sm" id="addItem">+ Adicionar item</button>
+  <label>Refeição</label>
+  <select id="tipo">
+    <option>Café da manhã</option><option>Almoço</option><option>Lanche</option><option>Jantar</option><option>Ceia</option>
+  </select>
+  <div class="row">
+    <div style="flex:1"><label>Data</label><input type="date" id="mDate"></div>
+    <div style="flex:1"><label>Hora</label><input type="time" id="mTime"></div>
+  </div>
+  <label class="row" style="color:var(--txt)"><input type="checkbox" id="fav" style="width:auto"> Salvar nos favoritos</label>
+  <div class="foot">
+    <button class="btn" id="cancelMeal">Cancelar</button>
+    <button class="btn pri" id="saveMeal">Salvar</button>
+  </div>
+</div></dialog>
+
+<!-- Repetir / descrever / código de barras -->
+<dialog id="dlgQuick"><div class="dlg">
+  <h2>Adicionar sem foto do prato</h2>
+  <button class="btn" id="btnBar" style="width:100%">📦 Ler código de barras</button>
+  <div class="note">Para produtos embalados: tire uma foto nítida do código de barras. Os valores vêm da embalagem (Open Food Facts).</div>
+  <div class="mut" style="margin:14px 0 6px">Favoritos</div>
+  <div class="chips" id="favChips"></div>
+  <div class="mut" style="margin:14px 0 6px">Recentes</div>
+  <div class="chips" id="recChips"></div>
+  <label>Ou descreva o que comeu</label>
+  <textarea id="desc" rows="2" placeholder="ex.: 2 pães franceses com manteiga e um café com leite"></textarea>
+  <div class="foot">
+    <button class="btn" id="closeQuick">Fechar</button>
+    <button class="btn pri" id="descGo">Analisar texto</button>
+  </div>
+</div></dialog>
+
+<!-- Configurações -->
+<dialog id="dlgCfg"><div class="dlg">
+  <h2>Configurações</h2>
+  <label>Serviço de IA principal</label>
+  <select id="cfgProv">
+    <option value="gemini">Gemini (gratuito)</option>
+    <option value="claude">Claude Haiku (pago, centavos)</option>
+  </select>
+  <div class="note">Se o principal falhar e houver chave do outro, o app tenta o outro automaticamente.</div>
+  <label>Chave do Claude (opcional)</label>
+  <input id="cfgCKey" type="password" autocomplete="off" placeholder="sk-ant-...">
+  <div class="note">Crie em platform.claude.com → API Keys, depois de comprar créditos em Billing.</div>
+  <label>Chave da API do Gemini (gratuita)</label>
+  <input id="cfgKey" type="password" autocomplete="off" placeholder="AIza... ou AQ...">
+  <div class="note">Crie em aistudio.google.com → "Get API key". Sem cartão cadastrado, o Google não cobra nada.</div>
+  <label>Modelo do Gemini</label>
+  <div class="row"><select id="cfgModel"></select><button class="btn sm" id="loadModels">Atualizar</button></div>
+  <label>Meta diária (kcal)</label>
+  <input id="cfgGoal" type="number" inputmode="numeric" min="500" step="50">
+
+  <h3>Sincronização (Firebase)</h3>
+  <div id="syncInfo" class="note"></div>
+  <label>Configuração do Firebase</label>
+  <textarea id="cfgFb" rows="3" placeholder='Cole aqui o bloco "const firebaseConfig = { ... }" do console do Firebase, ou a chave de sincronização de outro aparelho'></textarea>
+  <div class="row" style="margin-top:8px;flex-wrap:wrap">
+    <button class="btn sm pri" id="syncOn">Ativar sincronização</button>
+    <button class="btn sm" id="syncCopy">Copiar chave para outro aparelho</button>
+    <button class="btn sm del" id="syncOff">Desativar</button>
+  </div>
+  <div id="syncMsg"></div>
+
+  <h3>Porções aprendidas</h3>
+  <div id="learnedList" class="note"></div>
+
+  <h3>Backup</h3>
+  <div class="row">
+    <button class="btn sm" id="exportBtn">Exportar dados</button>
+    <button class="btn sm" id="importBtn">Importar dados</button>
+    <input type="file" id="importIn" accept="application/json" hidden>
+  </div>
+  <div class="note">Sem sincronização, os registros ficam só neste navegador.</div>
+  <div class="foot">
+    <button class="btn" id="closeCfg">Fechar</button>
+    <button class="btn pri" id="saveCfg">Salvar</button>
+  </div>
+</div></dialog>
+
+<script>
+"use strict";
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const load = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } };
+const save = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { alert("Não foi possível salvar: " + e.message); } };
+const now = () => Date.now();
+const r0 = n => Math.round(n);
+const nf = (n, d = 0) => Number(n).toLocaleString("pt-BR", { minimumFractionDigits: d, maximumFractionDigits: d });
+
+/* ---------- Estado ---------- */
+// cfg fica só neste aparelho (chaves de API nunca vão para a nuvem)
+let cfg = load("cal_cfg", { key: "", model: "", goal: 2000 });
+let entries = load("cal_entries", []);          // {id,date,time,tipo,itens,upd,del?}
+let meta = load("cal_meta", null);              // dados pessoais sincronizados
+if (!meta) meta = { goal: cfg.goal || 2000, favs: load("cal_favs", []), weights: [], learned: {}, upd: 0 };
+meta.weights ||= []; meta.learned ||= {}; meta.favs ||= [];
+entries.forEach(e => { e.upd ||= 1; });
+const saveEntries = () => save("cal_entries", entries);
+const saveMeta = (touch = true) => { if (touch) meta.upd = now(); save("cal_meta", meta); };
+const live = () => entries.filter(e => !e.del);
+
+let curDay = isoDay(new Date());
+let draft = null;
+
+function isoDay(d){ const z = new Date(d.getTime() - d.getTimezoneOffset()*60000); return z.toISOString().slice(0,10); }
+function shiftDay(iso, n){ const d = new Date(iso + "T12:00:00"); d.setDate(d.getDate()+n); return isoDay(d); }
+function daysBetween(a, b){ return Math.round((new Date(b+"T12:00:00") - new Date(a+"T12:00:00")) / 864e5); }
+function dayName(iso){
+  const t = isoDay(new Date());
+  if (iso === t) return "Hoje";
+  if (iso === shiftDay(t,-1)) return "Ontem";
+  return new Date(iso+"T12:00:00").toLocaleDateString("pt-BR",{weekday:"short",day:"2-digit",month:"2-digit"});
+}
+function tipoPorHora(h){
+  if (h < 10) return "Café da manhã"; if (h < 15) return "Almoço"; if (h < 18) return "Lanche"; if (h < 22) return "Jantar"; return "Ceia";
+}
+const kcalOf = it => it.g * it.k100 / 100;
+const sumItems = (its, f) => its.reduce((a, it) => a + it.g * (it[f]||0) / 100, 0);
+const dayKcal = d => sumItems(live().filter(e => e.date === d).flatMap(e => e.itens), "k100");
+const normName = s => String(s).toLowerCase().normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/\s+/g, " ").trim();
+
+/* ---------- Porções aprendidas ---------- */
+function learnFrom(itens){
+  for (const it of itens) {
+    if (!it.nome || !(it.g > 0)) continue;
+    const k = normName(it.nome);
+    const arr = meta.learned[k] || [];
+    arr.push(r0(it.g)); while (arr.length > 6) arr.shift();
+    meta.learned[k] = arr;
+  }
+}
+const median = a => { const s = [...a].sort((x,y) => x-y), m = s.length >> 1; return s.length % 2 ? s[m] : (s[m-1] + s[m]) / 2; };
+function typical(nome){ const a = meta.learned[normName(nome)]; return a && a.length >= 2 ? r0(median(a)) : null; }
+function learnedPrompt(){
+  const rows = Object.entries(meta.learned).filter(([,a]) => a.length >= 2)
+    .sort((a,b) => b[1].length - a[1].length).slice(0, 25)
+    .map(([k,a]) => `${k}: ~${r0(median(a))} g`);
+  return rows.length ? `\nPorções que este usuário costuma comer (já corrigidas por ele). Se um destes alimentos aparecer e a porção parecer normal, use estes valores como referência:\n${rows.join("; ")}` : "";
+}
+
+/* ---------- Tela principal ---------- */
+function render(){
+  $("#dayLabel").textContent = dayName(curDay);
+  $("#nextDay").disabled = curDay >= isoDay(new Date());
+  const day = live().filter(e => e.date === curDay).sort((a,b) => a.time.localeCompare(b.time));
+  const all = day.flatMap(e => e.itens);
+  const kc = sumItems(all,"k100"), goal = +meta.goal || 2000;
+  $("#totKcal").textContent = r0(kc);
+  const rest = goal - kc;
+  $("#goalTxt").textContent = `de ${goal} kcal · ${rest >= 0 ? "faltam " + r0(rest) : "passou " + r0(-rest)}`;
+  $("#bar").classList.toggle("over", kc > goal);
+  $("#bar div").style.width = Math.min(100, kc/goal*100) + "%";
+  $("#macros").innerHTML = `<span>Proteína <b>${r0(sumItems(all,"p100"))} g</b></span><span>Carbo <b>${r0(sumItems(all,"c100"))} g</b></span><span>Gordura <b>${r0(sumItems(all,"f100"))} g</b></span>`;
+
+  $("#meals").innerHTML = day.length ? day.map(e => `
+    <div class="card meal">
+      <h3><span>${esc(e.tipo)} <span class="mut">${esc(e.time)}</span></span><span>${r0(sumItems(e.itens,"k100"))} kcal</span></h3>
+      <ul>${e.itens.map(it => `<li><span>${esc(it.nome)} · ${r0(it.g)} g</span><span>${r0(kcalOf(it))}</span></li>`).join("")}</ul>
+      <div class="acts"><button class="btn sm" data-edit="${e.id}">Editar</button><button class="btn sm del" data-del="${e.id}">Apagar</button></div>
+    </div>`).join("") : `<div class="card empty">Nada registrado ${curDay === isoDay(new Date()) ? "hoje" : "neste dia"}.</div>`;
+
+  // semana
+  const days = [...Array(7)].map((_,i) => shiftDay(curDay, i-6));
+  const vals = days.map(dayKcal);
+  const max = Math.max(goal, ...vals) * 1.05;
+  $("#week").innerHTML = days.map((d,i) => {
+    const lbl = new Date(d+"T12:00:00").toLocaleDateString("pt-BR",{weekday:"narrow"});
+    return `<div title="${r0(vals[i])} kcal">${vals[i] ? r0(vals[i]) : ""}<span class="${vals[i] > goal ? "over":""}" style="height:${vals[i]/max*70}px"></span>${lbl}</div>`;
+  }).join("");
+  const logged = days.filter((d,i) => vals[i] > 0);
+  if (logged.length) {
+    const its = live().filter(e => logged.includes(e.date)).flatMap(e => e.itens);
+    const avg = vals.reduce((a,b) => a+b, 0) / logged.length;
+    $("#weekSum").innerHTML = `Média: <b>${nf(avg)} kcal/dia</b> nos ${logged.length} dia${logged.length > 1 ? "s" : ""} registrados · proteína <b>${nf(sumItems(its,"p100")/logged.length)} g/dia</b>` +
+      (logged.length < 7 ? `<br>Dias sem registro ficam fora da média.` : "");
+  } else $("#weekSum").textContent = "";
+  renderWeight();
+}
+
+$("#prevDay").onclick = () => { curDay = shiftDay(curDay,-1); render(); };
+$("#nextDay").onclick = () => { curDay = shiftDay(curDay, 1); render(); };
+$("#meals").onclick = ev => {
+  const ed = ev.target.dataset.edit, dl = ev.target.dataset.del;
+  if (dl && confirm("Apagar esta refeição?")) {
+    const e = entries.find(x => x.id === dl);
+    e.del = true; e.itens = []; e.upd = now();
+    saveEntries(); markDirty(e.date); render();
+  }
+  if (ed) { const e = entries.find(x => x.id === ed); setStatus(""); openMeal({ ...e, itens: e.itens.map(i => ({...i})) }, null); }
+};
+
+/* ---------- Peso e gasto estimado ---------- */
+function weightTrend(){
+  const ws = [...meta.weights].sort((a,b) => a.date.localeCompare(b.date));
+  let t = null; const out = [];
+  for (const w of ws) { t = t === null ? w.kg : t + 0.1 * (w.kg - t); out.push({ date: w.date, kg: w.kg, t }); }
+  return out;
+}
+function estimateTDEE(){
+  // janela: últimos 28 dias até hoje
+  const today = isoDay(new Date()), start = shiftDay(today, -27);
+  const ws = meta.weights.filter(w => w.date >= start).sort((a,b) => a.date.localeCompare(b.date));
+  const days = [...Array(28)].map((_,i) => shiftDay(start, i)).filter(d => d < today); // hoje ainda está incompleto
+  const logged = days.map(d => [d, dayKcal(d)]).filter(([,k]) => k > 300);
+  if (ws.length < 3 || logged.length < 10) return { ok: false, ws: ws.length, logged: logged.length };
+  const span = daysBetween(ws[0].date, ws[ws.length-1].date);
+  if (span < 10) return { ok: false, ws: ws.length, logged: logged.length, span };
+  // regressão linear do peso pelo tempo (kg/dia)
+  const xs = ws.map(w => daysBetween(start, w.date)), ys = ws.map(w => w.kg);
+  const mx = xs.reduce((a,b)=>a+b,0)/xs.length, my = ys.reduce((a,b)=>a+b,0)/ys.length;
+  const slope = xs.reduce((a,x,i) => a + (x-mx)*(ys[i]-my), 0) / xs.reduce((a,x) => a + (x-mx)**2, 0);
+  const avgIn = logged.reduce((a,[,k]) => a+k, 0) / logged.length;
+  return { ok: true, tdee: avgIn - slope * 7700, avgIn, slopeWeek: slope * 7, ws: ws.length, logged: logged.length };
+}
+function renderWeight(){
+  const tr = weightTrend();
+  const last = tr[tr.length-1];
+  $("#wLast").textContent = last ? `último: ${nf(last.kg,1)} kg (${dayName(last.date).toLowerCase()})` : "";
+  const svg = $("#wSpark");
+  const recent = tr.filter(p => p.date >= shiftDay(isoDay(new Date()), -60));
+  if (recent.length >= 2) {
+    const t0 = recent[0].date, tN = daysBetween(t0, recent[recent.length-1].date) || 1;
+    const ks = recent.flatMap(p => [p.kg, p.t]), lo = Math.min(...ks) - 0.3, hi = Math.max(...ks) + 0.3;
+    const X = d => 6 + daysBetween(t0, d) / tN * 288, Y = k => 64 - (k - lo) / (hi - lo) * 58;
+    svg.innerHTML = `<polyline fill="none" stroke="var(--pri)" stroke-width="2.5" points="${recent.map(p => X(p.date)+","+Y(p.t)).join(" ")}"/>` +
+      recent.map(p => `<circle cx="${X(p.date)}" cy="${Y(p.kg)}" r="2.5" fill="var(--mut)"/>`).join("");
+    svg.style.display = "";
+  } else svg.style.display = "none";
+
+  const est = estimateTDEE();
+  if (est.ok) {
+    const sug = Math.round(est.tdee / 50) * 50;
+    $("#tdee").innerHTML = `Gasto estimado: <b>${nf(est.tdee)} kcal/dia</b><br>` +
+      `Média ingerida ${nf(est.avgIn)} kcal · peso ${est.slopeWeek >= 0 ? "+" : ""}${nf(est.slopeWeek,2)} kg/semana ` +
+      `(${est.logged} dias registrados, ${est.ws} pesagens, últimos 28 dias).<br>` +
+      `<span class="note">Refeições esquecidas fazem o gasto parecer menor do que é.</span> ` +
+      (sug !== +meta.goal ? `<button class="btn sm" id="useTdee">Usar ${nf(sug)} como meta de manutenção</button>` : "");
+    const b = $("#useTdee"); if (b) b.onclick = () => { meta.goal = sug; saveMeta(); markMetaDirty(); render(); };
+  } else {
+    $("#tdee").innerHTML = `O gasto estimado aparece com pelo menos 3 pesagens em 10 dias ou mais e 10 dias com refeições registradas ` +
+      `(agora: ${est.ws} pesagens, ${est.logged} dias).`;
+  }
+}
+$("#wSave").onclick = () => {
+  const kg = parseFloat(String($("#wIn").value).replace(",", "."));
+  if (!(kg > 20 && kg < 400)) return alert("Digite o peso em kg, ex.: 82,4");
+  const d = isoDay(new Date());
+  meta.weights = meta.weights.filter(w => w.date !== d);
+  meta.weights.push({ date: d, kg: Math.round(kg*10)/10 });
+  saveMeta(); markMetaDirty(); $("#wIn").value = ""; render();
+};
+
+/* ---------- IA ---------- */
+const API = "https://generativelanguage.googleapis.com/v1beta/";
+const PROMPT = `Você é um nutricionista brasileiro. Identifique cada alimento e bebida na refeição e estime o peso em gramas (ou ml) da porção servida.
+Para cada item, informe os valores nutricionais POR 100 g usando como referência a Tabela Brasileira de Composição de Alimentos (TACO) ou, se não houver, a USDA. Considere o preparo visível (frito, grelhado, com molho, com óleo).
+Para cada item, informe também uma medida caseira típica para servir esse alimento (ex.: "colher de servir", "concha", "fatia", "unidade", "copo") e quantos gramas tem 1 dessa medida.
+Use nomes curtos e genéricos em português (ex.: "arroz branco", "feijão preto", "bife à milanesa"). Se não houver comida, retorne a lista vazia.`;
+const SCHEMA = {
+  type: "OBJECT",
+  properties: { itens: { type: "ARRAY", items: { type: "OBJECT",
+    properties: {
+      nome: { type: "STRING" }, gramas: { type: "NUMBER" },
+      kcal_100g: { type: "NUMBER" }, proteina_100g: { type: "NUMBER" },
+      carbo_100g: { type: "NUMBER" }, gordura_100g: { type: "NUMBER" },
+      medida: { type: "STRING" }, g_medida: { type: "NUMBER" }
+    },
+    required: ["nome","gramas","kcal_100g","proteina_100g","carbo_100g","gordura_100g","medida","g_medida"] } } },
+  required: ["itens"]
+};
+const toItens = data => (data.itens || []).map(i => ({
+  nome: i.nome, g: Math.max(0, r0(+i.gramas || 0)), k100: +i.kcal_100g || 0, p100: +i.proteina_100g || 0, c100: +i.carbo_100g || 0, f100: +i.gordura_100g || 0,
+  medida: i.medida || "", gm: +i.g_medida > 0 ? +i.g_medida : 0, aiG: Math.max(0, r0(+i.gramas || 0))
+}));
+const CLAUDE_MODEL = "claude-haiku-5-5";
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+let lastUsage = null;
+const fullPrompt = text => PROMPT + learnedPrompt() + (text ? "\nDescrição do usuário: " + text : "");
+
+async function listModels(key){
+  const r = await fetch(API + "models?pageSize=200", { headers: { "x-goog-api-key": key } });
+  if (!r.ok) throw new Error(await apiErr(r));
+  const j = await r.json();
+  const bad = /image|tts|audio|live|embed|exp|robotics|computer|native/i;
+  const ms = (j.models||[]).filter(m => (m.supportedGenerationMethods||[]).includes("generateContent")
+      && /^models\/gemini/i.test(m.name) && !bad.test(m.name)).map(m => m.name.replace("models/",""));
+  const ver = n => parseFloat((n.match(/gemini-(\d+(\.\d+)?)/)||[0,0])[1]);
+  const rank = n => (/pro|ultra|neon/i.test(n) ? 2 : /flash|hydrogen/i.test(n) ? 0 : 1);
+  ms.sort((a,b) => (rank(a)-rank(b)) || (ver(b)-ver(a)) || (/preview/.test(a)-/preview/.test(b)) || (/lite/.test(a)-/lite/.test(b)) || a.length-b.length);
+  return ms;
+}
+async function apiErr(r){
+  let msg = r.status + "";
+  try { const j = await r.json(); msg = j.error?.message || msg; } catch {}
+  if (r.status === 429) return /limit: 0/.test(msg)
+    ? "Este modelo não está liberado no plano gratuito. Troque o modelo no ⚙️."
+    : "Limite gratuito do Gemini atingido por agora.";
+  if ((r.status === 400 || r.status === 403) && /API key|permission|unauth/i.test(msg)) return "Chave do Gemini inválida. Confira nas configurações.";
+  if (r.status === 503 || r.status === 500 || /high demand|overloaded|unavailable/i.test(msg)) return "Os servidores do Google estão sobrecarregados agora.";
+  return "Erro do Gemini: " + msg;
+}
+async function callGemini(model, parts){
+  let r;
+  try {
+    r = await fetch(API + "models/" + model + ":generateContent", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "x-goog-api-key": cfg.key },
+      body: JSON.stringify({ contents: [{ parts }], generationConfig: { temperature: 0.2, responseMimeType: "application/json", responseSchema: SCHEMA } })
+    });
+  } catch {
+    return { ok: false, status: 0, err: "A conexão com o Google falhou. Mantenha o app aberto durante a análise." };
+  }
+  if (r.ok) return { ok: true, j: await r.json() };
+  return { ok: false, status: r.status, err: await apiErr(r) };
+}
+async function analyzeGemini({ b64, text }, onStatus){
+  if (!cfg.model || !cfg.models?.length) {
+    const ms = await listModels(cfg.key); if (!ms.length) throw new Error("Nenhum modelo disponível para a chave do Gemini.");
+    cfg.models = ms; if (!cfg.model) cfg.model = ms[0]; save("cal_cfg", cfg);
+  }
+  const parts = [{ text: fullPrompt(text) }];
+  if (b64) parts.push({ inline_data: { mime_type: "image/jpeg", data: b64 } });
+  const fast = n => !/pro|ultra|neon/i.test(n);
+  const queue = [cfg.model, ...cfg.models.filter(m => m !== cfg.model && fast(m))].slice(0, 4);
+  let res, lastErr = "";
+  outer: for (const [qi, model] of queue.entries()) {
+    if (qi && onStatus) onStatus("Tentando outro modelo…");
+    for (let t = 0; t < 2; t++) {
+      res = await callGemini(model, parts);
+      if (res.ok) break outer;
+      lastErr = res.err;
+      if (res.status === 400 || res.status === 403) throw new Error(res.err);
+      if (res.status === 429) break;
+      if (t === 0) { if (onStatus) onStatus("Servidor ocupado, tentando de novo…"); await sleep(2500); }
+    }
+  }
+  if (!res.ok) throw new Error(lastErr);
+  const j = res.j, um = j.usageMetadata || {};
+  lastUsage = { prov: "gemini", model: j.modelVersion || cfg.model, inp: um.promptTokenCount || 0, out: (um.candidatesTokenCount || 0) + (um.thoughtsTokenCount || 0) };
+  const txt = (j.candidates?.[0]?.content?.parts || []).map(p => p.text || "").join("");
+  return toItens(JSON.parse(txt));
+}
+async function analyzeClaude({ b64, text }, onStatus){
+  const content = [];
+  if (b64) content.push({ type: "image", source: { type: "base64", media_type: "image/jpeg", data: b64 } });
+  content.push({ type: "text", text: fullPrompt(text) +
+    `\nResponda SOMENTE com JSON válido, sem texto antes ou depois, no formato:
+{"itens":[{"nome":"arroz branco","gramas":150,"kcal_100g":128,"proteina_100g":2.5,"carbo_100g":28.1,"gordura_100g":0.2,"medida":"colher de servir","g_medida":45}]}` });
+  let lastErr = "";
+  for (let t = 0; t < 2; t++) {
+    let r;
+    try {
+      r = await fetch("https://api.anthropic.com/v1/messages", {
+        method: "POST",
+        headers: { "content-type": "application/json", "x-api-key": cfg.ckey, "anthropic-version": "2023-06-01", "anthropic-dangerous-direct-browser-access": "true" },
+        body: JSON.stringify({ model: CLAUDE_MODEL, max_tokens: 1500, messages: [{ role: "user", content }] })
+      });
+    } catch { lastErr = "A conexão com a Anthropic falhou. Mantenha o app aberto durante a análise."; r = null; }
+    if (r && r.ok) {
+      const j = await r.json();
+      lastUsage = { prov: "claude", model: CLAUDE_MODEL, inp: j.usage?.input_tokens || 0, out: j.usage?.output_tokens || 0 };
+      const txt = (j.content || []).filter(c => c.type === "text").map(c => c.text).join("");
+      const a = txt.indexOf("{"), b = txt.lastIndexOf("}");
+      if (a < 0 || b < 0) throw new Error("O Claude não devolveu uma lista de alimentos. Tente de novo.");
+      return toItens(JSON.parse(txt.slice(a, b + 1)));
+    }
+    if (r) {
+      let msg = r.status + ""; try { const j = await r.json(); msg = j.error?.message || msg; } catch {}
+      if (r.status === 401) throw new Error("Chave do Claude inválida. Confira nas configurações.");
+      if (/credit balance/i.test(msg)) throw new Error("Seus créditos da Anthropic acabaram. Recarregue em platform.claude.com.");
+      if (r.status === 400 || r.status === 403 || r.status === 404) throw new Error("Erro do Claude: " + msg);
+      lastErr = "Os servidores da Anthropic estão ocupados agora.";
+    }
+    if (t === 0) { if (onStatus) onStatus("Servidor ocupado, tentando de novo…"); await sleep(2500); }
+  }
+  throw new Error(lastErr);
+}
+async function analyze(input, onStatus){
+  const order = cfg.prov === "claude" ? ["claude", "gemini"] : ["gemini", "claude"];
+  const avail = order.filter(p => p === "claude" ? cfg.ckey : cfg.key);
+  if (!avail.length) throw new Error("Configure uma chave de IA no ⚙️.");
+  let lastErr;
+  for (const [i, p] of avail.entries()) {
+    if (i && onStatus) onStatus(`Tentando com o ${p === "claude" ? "Claude" : "Gemini"}…`);
+    try { return await (p === "claude" ? analyzeClaude(input, onStatus) : analyzeGemini(input, onStatus)); }
+    catch (e) { lastErr = e; }
+  }
+  throw lastErr;
+}
+const hasKey = () => !!(cfg.key || cfg.ckey);
+
+const PRICES = { claude: [0.10, 0.50] }, BRL = 5.25;
+function usageNote(){
+  const u = lastUsage; if (!u) return "";
+  let custo = "grátis";
+  if (u.prov === "claude") {
+    const [pi, po] = PRICES.claude;
+    custo = "≈ R$ " + nf((u.inp * pi + u.out * po) / 1e6 * BRL, 4);
+  }
+  return `<div class="note">${u.prov === "claude" ? "Claude" : "Gemini"} (${esc(u.model)}): ${nf(u.inp)} tokens de entrada + ${nf(u.out)} de saída · ${custo}</div>`;
+}
+
+function resize(file){
+  return new Promise((res, rej) => {
+    const img = new Image();
+    img.onload = () => {
+      const s = Math.min(1, 1024 / Math.max(img.width, img.height));
+      const c = document.createElement("canvas");
+      c.width = Math.round(img.width*s); c.height = Math.round(img.height*s);
+      c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
+      URL.revokeObjectURL(img.src);
+      res(c.toDataURL("image/jpeg", 0.82));
+    };
+    img.onerror = () => rej(new Error("Não consegui ler a imagem."));
+    img.src = URL.createObjectURL(file);
+  });
+}
+
+/* ---------- Revisão ---------- */
+function openMeal(meal, previewUrl){
+  draft = meal;
+  $("#mealTitle").textContent = entries.some(e => e.id === meal.id) ? "Editar refeição" : "Nova refeição";
+  $("#prev").hidden = !previewUrl; if (previewUrl) $("#prev").src = previewUrl;
+  $("#tipo").value = meal.tipo; $("#mDate").value = meal.date; $("#mTime").value = meal.time;
+  $("#fav").checked = false;
+  renderItems();
+  if (!$("#dlgMeal").open) $("#dlgMeal").showModal();
+}
+function setStatus(html){ $("#status").innerHTML = html; }
+
+function fmtMedida(it){
+  if (!(it.gm > 0) || !it.medida) return "";
+  const q = Math.round(it.g / it.gm * 2) / 2;
+  return `≈ ${nf(q, q % 1 ? 1 : 0)} ${esc(it.medida)}${q !== 1 && !/s$/.test(it.medida) ? "(s)" : ""} · 1 = ${r0(it.gm)} g`;
+}
+function renderItems(){
+  const its = draft.itens;
+  $("#items").innerHTML = its.map((it, i) => {
+    const step = it.gm > 0 ? it.gm / 2 : 10;
+    const stepLbl = it.gm > 0 ? "½" : "10 g";
+    const tip = typical(it.nome);
+    return `
+    <div class="item">
+      <div class="top"><input value="${esc(it.nome)}" data-i="${i}" data-f="nome"><button class="btn sm del" data-rm="${i}">✕</button></div>
+      <div class="stepper">
+        <button class="btn sm" data-step="${i}" data-d="${-step}">− ${stepLbl}</button>
+        <input type="number" inputmode="numeric" value="${r0(it.g)}" data-i="${i}" data-f="g">
+        <button class="btn sm" data-step="${i}" data-d="${step}">+ ${stepLbl}</button>
+        <span class="mut">g</span>
+        <span class="k" id="k${i}">${r0(kcalOf(it))} kcal</span>
+      </div>
+      <div class="medida" id="md${i}">${fmtMedida(it)}</div>
+      ${tip && Math.abs(tip - it.g) >= 10 ? `<div class="learned">Você costuma comer ~${tip} g <button class="btn sm" data-tip="${i}" data-g="${tip}">usar ${tip} g</button></div>` : ""}
+      <div class="mut" style="margin-top:4px">${r0(it.k100)} kcal/100 g · <span class="row" style="display:inline-flex;gap:4px">ajustar: <input type="number" style="width:70px;padding:4px" value="${r0(it.k100)}" data-i="${i}" data-f="k100"></span></div>
+    </div>`;
+  }).join("") || (draft.loading ? "" : `<div class="empty">Nenhum item.</div>`);
+  updateTotal();
+}
+function updateTotal(){
+  const t = sumItems(draft.itens, "k100");
+  $("#saveMeal").textContent = draft.itens.length ? `Salvar · ${r0(t)} kcal` : "Salvar";
+  $("#saveMeal").disabled = !draft.itens.length;
+}
+$("#items").oninput = ev => {
+  const { i, f } = ev.target.dataset; if (i === undefined) return;
+  const it = draft.itens[+i];
+  it[f] = f === "nome" ? ev.target.value : Math.max(0, +ev.target.value || 0);
+  const k = $("#k"+i); if (k) k.textContent = r0(kcalOf(it)) + " kcal";
+  const md = $("#md"+i); if (md) md.innerHTML = fmtMedida(it);
+  updateTotal();
+};
+$("#items").onclick = ev => {
+  const d = ev.target.dataset;
+  if (d.rm !== undefined) { draft.itens.splice(+d.rm, 1); renderItems(); }
+  if (d.step !== undefined) { const it = draft.itens[+d.step]; it.g = Math.max(0, r0(it.g + +d.d)); renderItems(); }
+  if (d.tip !== undefined) { draft.itens[+d.tip].g = +d.g; renderItems(); }
+};
+$("#addItem").onclick = () => {
+  const nome = prompt("Nome do alimento (ex.: banana)"); if (!nome) return;
+  draft.itens.push({ nome, g: typical(nome) || 100, k100: 0, p100: 0, c100: 0, f100: 0, medida: "", gm: 0 });
+  renderItems();
+  setStatus(`<div class="note">Preencha as kcal por 100 g do item adicionado, ou use "Repetir → descreva" para a IA estimar.</div>`);
+};
+$("#cancelMeal").onclick = () => { $("#dlgMeal").close(); draft = null; };
+$("#saveMeal").onclick = () => {
+  const oldDate = entries.find(e => e.id === draft.id)?.date;
+  const clean = {
+    id: draft.id, date: $("#mDate").value || draft.date, time: $("#mTime").value || draft.time, tipo: $("#tipo").value,
+    itens: draft.itens.filter(i => i.nome && i.g > 0).map(({ aiG, ...rest }) => rest), upd: now()
+  };
+  // aprende só quando a porção passou por revisão (não em repetição de favorito sem mudança)
+  const ix = entries.findIndex(e => e.id === clean.id);
+  if (ix < 0 && draft.src !== "rep") learnFrom(clean.itens);
+  if (ix >= 0) entries[ix] = clean; else entries.push(clean);
+  if (oldDate && oldDate !== clean.date) {
+    // mudou de mês: o mês antigo precisa ser regravado sem ela
+    markDirty(oldDate);
+  }
+  saveEntries(); markDirty(clean.date);
+  if ($("#fav").checked) {
+    const nome = prompt("Nome do favorito:", clean.itens.map(i => i.nome).slice(0,3).join(", "));
+    if (nome) { meta.favs = meta.favs.filter(f => f.nome !== nome); meta.favs.unshift({ nome, itens: clean.itens }); }
+  }
+  saveMeta(); markMetaDirty();
+  $("#dlgMeal").close(); draft = null; curDay = clean.date; render();
+};
+
+function newMeal(when = new Date()){
+  const date = curDay === isoDay(new Date()) ? isoDay(when) : curDay;
+  return { id: now().toString(36) + Math.random().toString(36).slice(2,6), date, time: when.toTimeString().slice(0,5), tipo: tipoPorHora(when.getHours()), itens: [] };
+}
+
+async function runAnalysis(meal, input, previewUrl){
+  meal.loading = true;
+  openMeal(meal, previewUrl);
+  setStatus(`<p><span class="spin"></span>Analisando…</p>`);
+  try {
+    lastUsage = null;
+    meal.itens = await analyze(input, msg => { if (draft === meal) setStatus(`<p><span class="spin"></span>${esc(msg)}</p>`); });
+    setStatus((meal.itens.length ? `<div class="note">Confira as quantidades: a IA acerta bem o alimento, mas a porção é estimativa. Suas correções ensinam o app.</div>` : `<div class="err">Não identifiquei comida. Adicione os itens manualmente.</div>`) + usageNote());
+  } catch (e) {
+    setStatus(`<div class="err">${esc(e.message)}</div><button class="btn sm pri" id="retryBtn">↻ Tentar de novo</button>`);
+    const b = $("#retryBtn"); if (b) b.onclick = () => runAnalysis(meal, input, previewUrl);
+  }
+  meal.loading = false;
+  if (draft === meal) renderItems();
+}
+
+$("#btnPhoto").onclick = () => { if (!hasKey()) { openCfg(); return; } $("#fileIn").value = ""; $("#fileIn").click(); };
+$("#btnGallery").onclick = () => { if (!hasKey()) { openCfg(); return; } $("#galIn").value = ""; $("#galIn").click(); };
+async function handleFile(f, fromGallery){
+  if (!f) return;
+  try {
+    const url = await resize(f);
+    let m = newMeal();
+    if (fromGallery && f.lastModified && now() - f.lastModified > 30*60000) {
+      const d = new Date(f.lastModified);
+      m = newMeal(d); m.date = isoDay(d);
+    }
+    runAnalysis(m, { b64: url.split(",")[1] }, url);
+  } catch (e) { alert(e.message); }
+}
+$("#fileIn").onchange = ev => handleFile(ev.target.files[0], false);
+$("#galIn").onchange = ev => handleFile(ev.target.files[0], true);
+
+/* ---------- Código de barras ---------- */
+function loadScript(src){
+  return new Promise((res, rej) => { const s = document.createElement("script"); s.src = src; s.onload = res; s.onerror = () => rej(new Error("Não consegui carregar o leitor de código de barras.")); document.head.appendChild(s); });
+}
+async function decodeBarcode(file){
+  const url = URL.createObjectURL(file);
+  try {
+    if ("BarcodeDetector" in window) {
+      try {
+        const bd = new BarcodeDetector({ formats: ["ean_13", "ean_8", "upc_a", "upc_e"] });
+        const bmp = await createImageBitmap(file);
+        const r = await bd.detect(bmp);
+        if (r[0]?.rawValue) return r[0].rawValue;
+      } catch {}
+    }
+    if (!window.ZXing) await loadScript("vendor/zxing.min.js");
+    const hints = new Map([[ZXing.DecodeHintType.TRY_HARDER, true]]);
+    const reader = new ZXing.BrowserMultiFormatReader(hints);
+    const res = await reader.decodeFromImageUrl(url);
+    return res.getText();
+  } finally { URL.revokeObjectURL(url); }
+}
+$("#btnBar").onclick = () => { $("#barIn").value = ""; $("#barIn").click(); };
+$("#barIn").onchange = async ev => {
+  const f = ev.target.files[0]; if (!f) return;
+  $("#dlgQuick").close();
+  const m = newMeal(); m.src = "bar";
+  openMeal(m, null);
+  setStatus(`<p><span class="spin"></span>Lendo código de barras…</p>`);
+  let code;
+  try { code = await decodeBarcode(f); }
+  catch { setStatus(`<div class="err">Não consegui ler o código. Tire a foto mais de perto, com o código reto e bem iluminado.</div>`); return; }
+  setStatus(`<p><span class="spin"></span>Buscando o produto ${esc(code)}…</p>`);
+  try {
+    const r = await fetch(`https://world.openfoodfacts.org/api/v2/product/${encodeURIComponent(code)}.json?fields=product_name,product_name_pt,brands,nutriments,serving_quantity,serving_size`);
+    const j = await r.json();
+    const p = j.product, n = p?.nutriments || {};
+    const k = n["energy-kcal_100g"] ?? (n["energy_100g"] ? n["energy_100g"] / 4.184 : null);
+    if (j.status !== 1 || k == null) {
+      setStatus(`<div class="err">Produto ${esc(code)} não encontrado no Open Food Facts. Descreva o produto em "Repetir → descreva".</div>`);
+      return;
+    }
+    const sq = +p.serving_quantity > 0 ? +p.serving_quantity : 0;
+    const nome = [p.product_name_pt || p.product_name, p.brands?.split(",")[0]].filter(Boolean).join(" · ") || "Produto " + code;
+    m.itens = [{ nome, g: sq || typical(nome) || 100, k100: +k, p100: +n.proteins_100g || 0, c100: +n.carbohydrates_100g || 0, f100: +n.fat_100g || 0, medida: sq ? "porção" : "", gm: sq }];
+    setStatus(`<div class="ok">Encontrado: ${esc(nome)}</div><div class="note">Valores da embalagem${p.serving_size ? ` · porção da embalagem: ${esc(p.serving_size)}` : ""}. Ajuste a quantidade que você comeu.</div>`);
+    renderItems();
+  } catch {
+    setStatus(`<div class="err">Falha ao consultar o Open Food Facts. Verifique a internet e tente de novo.</div>`);
+  }
+};
+
+/* ---------- Repetir / descrever ---------- */
+$("#btnQuick").onclick = () => {
+  const chip = (lbl, data) => `<button class="chip" data-q='${esc(JSON.stringify(data))}'>${esc(lbl)}</button>`;
+  $("#favChips").innerHTML = meta.favs.map((f, i) => chip(`${f.nome} · ${r0(sumItems(f.itens,"k100"))}`, { fav: i })).join("") || `<span class="mut">Marque "Salvar nos favoritos" ao registrar uma refeição.</span>`;
+  const seen = new Set(), rec = [];
+  for (const e of [...live()].sort((a,b) => (b.date+b.time).localeCompare(a.date+a.time))) {
+    const k = e.itens.map(i => i.nome).join(", ");
+    if (!seen.has(k)) { seen.add(k); rec.push(e); } if (rec.length >= 8) break;
+  }
+  $("#recChips").innerHTML = rec.map(e => chip(`${e.itens.map(i => i.nome).slice(0,3).join(", ")} · ${r0(sumItems(e.itens,"k100"))}`, { rec: e.id })).join("") || `<span class="mut">Nenhum registro ainda.</span>`;
+  $("#desc").value = "";
+  $("#dlgQuick").showModal();
+};
+$("#dlgQuick").onclick = ev => {
+  const q = ev.target.dataset.q; if (!q) return;
+  const d = JSON.parse(q);
+  const src = d.fav !== undefined ? meta.favs[d.fav].itens : entries.find(e => e.id === d.rec).itens;
+  const m = newMeal(); m.itens = src.map(i => ({ ...i })); m.src = "rep";
+  $("#dlgQuick").close(); setStatus(""); openMeal(m, null);
+};
+$("#closeQuick").onclick = () => $("#dlgQuick").close();
+$("#descGo").onclick = () => {
+  const t = $("#desc").value.trim(); if (!t) return;
+  if (!hasKey()) { $("#dlgQuick").close(); openCfg(); return; }
+  $("#dlgQuick").close();
+  runAnalysis(newMeal(), { text: t }, null);
+};
+
+/* ---------- Sincronização (Firebase) ---------- */
+// Dados ficam em calorias/{código}: meta no documento, refeições em subdocumentos por mês.
+// O código é longo e aleatório; quem não tem o código não acha os dados.
+let fb = null;              // { db, fns }
+let dirtyMonths = new Set(load("cal_dirty", []));
+let metaDirty = load("cal_metaDirty", false);
+let pushTimer = null, syncing = false;
+const monthOf = d => d.slice(0, 7);
+function persistDirty(){ save("cal_dirty", [...dirtyMonths]); save("cal_metaDirty", metaDirty); }
+function markDirty(date){ dirtyMonths.add(monthOf(date)); persistDirty(); schedulePush(); }
+function markMetaDirty(){ metaDirty = true; persistDirty(); schedulePush(); }
+function schedulePush(){ if (!cfg.sync) return; clearTimeout(pushTimer); pushTimer = setTimeout(syncNow, 1500); }
+function setSyncTag(t){ $("#syncTag").textContent = t; }
+
+function parseFbConfig(txt){
+  txt = txt.trim();
+  // chave de outro aparelho: base64 de {c: config, k: código}
+  if (/^[A-Za-z0-9+/=]{40,}$/.test(txt)) {
+    try { const o = JSON.parse(decodeURIComponent(escape(atob(txt)))); if (o.c?.apiKey && o.k) return o; } catch {}
+  }
+  const c = {};
+  for (const m of txt.matchAll(/["']?(\w+)["']?\s*:\s*["']([^"']+)["']/g)) c[m[1]] = m[2];
+  if (!c.apiKey || !c.projectId) return null;
+  return { c: { apiKey: c.apiKey, authDomain: c.authDomain, projectId: c.projectId, appId: c.appId } };
+}
+const plain = o => JSON.parse(JSON.stringify(o)); // Firestore rejeita campos undefined
+function randomCode(){ const a = new Uint8Array(18); crypto.getRandomValues(a); return Array.from(a, b => "abcdefghijkmnpqrstuvwxyz23456789"[b % 32]).join(""); }
+
+async function fbInit(){
+  if (fb) return fb;
+  const fns = await import("./vendor/firebase.js");
+  const app = fns.initializeApp(cfg.sync.c, "calorias");
+  const auth = fns.getAuth(app);
+  if (!auth.currentUser) await fns.signInAnonymously(auth);
+  fb = { db: fns.getFirestore(app), fns };
+  return fb;
+}
+function mergeEntries(remote){
+  let changed = false;
+  for (const r of remote) {
+    const i = entries.findIndex(e => e.id === r.id);
+    if (i < 0) { entries.push(r); changed = true; }
+    else if ((r.upd || 0) > (entries[i].upd || 0)) { entries[i] = r; changed = true; }
+  }
+  return changed;
+}
+async function syncNow(){
+  if (!cfg.sync || syncing) return;
+  syncing = true; setSyncTag("☁️ …");
+  try {
+    const { db, fns } = await fbInit();
+    const root = `calorias/${cfg.sync.k}`;
+    // 1) baixa e mescla
+    const metaSnap = await fns.getDoc(fns.doc(db, root));
+    let changed = false;
+    if (metaSnap.exists()) {
+      const rm = metaSnap.data();
+      if ((rm.upd || 0) > (meta.upd || 0)) {
+        // une pesagens dos dois lados; o resto vem do lado mais recente
+        const byDate = new Map(meta.weights.map(w => [w.date, w]));
+        (rm.weights || []).forEach(w => byDate.set(w.date, w));
+        meta = { ...rm, weights: [...byDate.values()], learned: rm.learned || {}, favs: rm.favs || [] };
+        saveMeta(false); changed = true;
+      } else if ((rm.upd || 0) < (meta.upd || 0)) metaDirty = true;
+    } else metaDirty = true;
+    const ms = await fns.getDocs(fns.collection(db, root, "meses"));
+    const remoteMonths = new Set();
+    ms.forEach(d => { remoteMonths.add(d.id); if (mergeEntries(d.data().entries || [])) changed = true; });
+    // meses locais que não existem na nuvem precisam subir
+    entries.forEach(e => { if (!remoteMonths.has(monthOf(e.date))) dirtyMonths.add(monthOf(e.date)); });
+    // 2) sobe o que mudou
+    for (const m of [...dirtyMonths]) {
+      const list = entries.filter(e => monthOf(e.date) === m);
+      await fns.setDoc(fns.doc(db, root, "meses", m), plain({ entries: list }));
+      dirtyMonths.delete(m);
+    }
+    if (metaDirty) { await fns.setDoc(fns.doc(db, root), plain(meta)); metaDirty = false; }
+    persistDirty();
+    if (changed) { saveEntries(); render(); }
+    setSyncTag("☁️ ok");
+  } catch (e) {
+    console.warn(e);
+    setSyncTag(navigator.onLine ? "⚠️ sync" : "offline");
+    $("#syncMsg").innerHTML = `<div class="err">${esc(syncErrMsg(e))}</div>`;
+  } finally { syncing = false; }
+}
+function syncErrMsg(e){
+  const m = String(e?.code || e?.message || e);
+  if (/admin-restricted|operation-not-allowed/.test(m)) return "Ative o login Anônimo no Firebase: Authentication → Método de login → Anônimo.";
+  if (/permission-denied|insufficient permissions/i.test(m)) return "O Firestore recusou o acesso. Confira as regras de segurança (veja as instruções).";
+  if (/not-found|NOT_FOUND|database.*does not exist/i.test(m)) return "Crie o banco Firestore no console do Firebase.";
+  if (/api-key|invalid-api-key/i.test(m)) return "Configuração do Firebase inválida. Cole de novo o bloco firebaseConfig.";
+  return "Falha na sincronização: " + m;
+}
+$("#syncOn").onclick = async () => {
+  const p = parseFbConfig($("#cfgFb").value);
+  if (!p) { $("#syncMsg").innerHTML = `<div class="err">Não reconheci a configuração. Cole o bloco inteiro "const firebaseConfig = { ... }".</div>`; return; }
+  const k = p.k || cfg.sync?.k || randomCode();
+  if (p.k && entries.length && !confirm("Os registros deste aparelho serão unidos aos da nuvem. Continuar?")) return;
+  cfg.sync = { c: p.c, k }; fb = null; save("cal_cfg", cfg);
+  metaDirty = true; entries.forEach(e => dirtyMonths.add(monthOf(e.date))); persistDirty();
+  $("#syncMsg").innerHTML = `<p><span class="spin"></span>Conectando…</p>`;
+  await syncNow();
+  if ($("#syncTag").textContent === "☁️ ok") $("#syncMsg").innerHTML = `<div class="ok">Sincronização ativada.</div>`;
+  fillSyncInfo();
+};
+$("#syncCopy").onclick = async () => {
+  if (!cfg.sync) return alert("Ative a sincronização primeiro.");
+  const key = btoa(unescape(encodeURIComponent(JSON.stringify(cfg.sync))));
+  try { await navigator.clipboard.writeText(key); alert("Chave copiada. No outro aparelho, cole em Configuração do Firebase e toque em Ativar."); }
+  catch { prompt("Copie esta chave:", key); }
+};
+$("#syncOff").onclick = () => {
+  if (!cfg.sync || !confirm("Desativar a sincronização neste aparelho? Os dados continuam aqui e na nuvem.")) return;
+  delete cfg.sync; fb = null; save("cal_cfg", cfg); setSyncTag(""); fillSyncInfo();
+};
+function fillSyncInfo(){
+  $("#syncInfo").innerHTML = cfg.sync
+    ? `Ativa no projeto <b>${esc(cfg.sync.c.projectId)}</b>. Para usar em outro aparelho, toque em "Copiar chave" e cole lá.`
+    : `Desativada: os registros estão só neste aparelho.`;
+}
+document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") syncNow(); });
+window.addEventListener("online", syncNow);
+
+/* ---------- Configurações ---------- */
+function fillModels(list){
+  const sel = $("#cfgModel");
+  const opts = [...new Set([cfg.model, ...list].filter(Boolean))];
+  sel.innerHTML = opts.map(m => `<option ${m === cfg.model ? "selected" : ""}>${esc(m)}</option>`).join("") || `<option value="">(salve a chave para carregar)</option>`;
+}
+function openCfg(){
+  $("#cfgKey").value = cfg.key || ""; $("#cfgCKey").value = cfg.ckey || ""; $("#cfgProv").value = cfg.prov || "gemini";
+  $("#cfgGoal").value = meta.goal; fillModels(cfg.models || []);
+  $("#cfgFb").value = ""; $("#syncMsg").innerHTML = ""; fillSyncInfo();
+  const L = Object.entries(meta.learned).filter(([,a]) => a.length >= 2).sort((a,b) => b[1].length - a[1].length);
+  $("#learnedList").innerHTML = L.length
+    ? L.slice(0, 30).map(([k,a]) => `${esc(k)}: ~${r0(median(a))} g <span style="opacity:.6">(${a.length}×)</span>`).join(" · ") + `<br><button class="btn sm del" id="forget" style="margin-top:6px">Esquecer porções</button>`
+    : "Ainda nada. Cada alimento passa a ter porção habitual depois de 2 registros.";
+  const fg = $("#forget"); if (fg) fg.onclick = () => { if (confirm("Apagar todas as porções aprendidas?")) { meta.learned = {}; saveMeta(); markMetaDirty(); openCfg(); } };
+  if (!$("#dlgCfg").open) $("#dlgCfg").showModal();
+}
+$("#btnCfg").onclick = openCfg;
+$("#closeCfg").onclick = () => $("#dlgCfg").close();
+$("#loadModels").onclick = async () => {
+  const key = $("#cfgKey").value.trim(); if (!key) return alert("Cole a chave do Gemini primeiro.");
+  try { const ms = await listModels(key); cfg.models = ms; cfg.model = cfg.model && ms.includes(cfg.model) ? cfg.model : ms[0] || ""; fillModels(ms); }
+  catch (e) { alert(e.message); }
+};
+$("#saveCfg").onclick = async () => {
+  const key = $("#cfgKey").value.trim();
+  const keyChanged = key !== cfg.key;
+  cfg.ckey = $("#cfgCKey").value.trim(); cfg.prov = $("#cfgProv").value;
+  if (cfg.prov === "claude" && !cfg.ckey) { alert("Cole a chave do Claude ou escolha o Gemini."); return; }
+  cfg.key = key; cfg.model = $("#cfgModel").value || cfg.model;
+  if (key && (keyChanged || !cfg.model)) {
+    try { const ms = await listModels(key); cfg.models = ms; if (!ms.includes(cfg.model)) cfg.model = ms[0] || ""; }
+    catch (e) { alert(e.message); return; }
+  }
+  const g = +$("#cfgGoal").value || 2000;
+  if (g !== +meta.goal) { meta.goal = g; saveMeta(); markMetaDirty(); }
+  save("cal_cfg", cfg); $("#dlgCfg").close(); render();
+};
+$("#exportBtn").onclick = () => {
+  const blob = new Blob([JSON.stringify({ versao: 2, entries: live(), meta }, null, 1)], { type: "application/json" });
+  const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = `calorias-${isoDay(new Date())}.json`; a.click();
+};
+$("#importBtn").onclick = () => $("#importIn").click();
+$("#importIn").onchange = async ev => {
+  const f = ev.target.files[0]; if (!f) return;
+  try {
+    const d = JSON.parse(await f.text());
+    if (!Array.isArray(d.entries)) throw new Error("Arquivo inválido.");
+    if (!confirm(`Importar ${d.entries.length} refeições? Elas serão unidas às atuais.`)) return;
+    d.entries.forEach(e => { e.upd = now(); }); mergeEntries(d.entries);
+    if (d.meta) { meta = { ...meta, ...d.meta }; } else { if (d.favs) meta.favs = d.favs; if (d.goal) meta.goal = d.goal; }
+    saveEntries(); saveMeta(); metaDirty = true; d.entries.forEach(e => dirtyMonths.add(monthOf(e.date))); persistDirty(); schedulePush();
+    $("#dlgCfg").close(); render();
+  } catch (e) { alert(e.message); }
+};
+
+/* ---------- Início ---------- */
+// migração da versão anterior (meta ficava em cal_favs e cfg.goal)
+if (!localStorage.getItem("cal_meta")) { saveMeta(false); saveEntries(); }
+render();
+if (cfg.sync) syncNow();
+if (!hasKey()) setTimeout(openCfg, 300);
+if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
+</script>
+</body>
+</html>
