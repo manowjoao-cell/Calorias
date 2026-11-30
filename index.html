@@ -181,6 +181,7 @@ input,select,textarea{width:100%;padding:10px;border:1px solid var(--bd);border-
   <div class="note">Se o principal falhar e houver chave do outro, o app tenta o outro automaticamente.</div>
   <label>Chave do Claude (opcional)</label>
   <input id="cfgCKey" type="password" autocomplete="off" placeholder="sk-ant-...">
+  <div class="note" id="ckeyState"></div>
   <div class="note">Crie em platform.claude.com → API Keys, depois de comprar créditos em Billing.</div>
   <label>Chave da API do Gemini (gratuita)</label>
   <input id="cfgKey" type="password" autocomplete="off" placeholder="AIza... ou AQ...">
@@ -957,7 +958,8 @@ function fillModels(list){
   sel.innerHTML = opts.map(m => `<option ${m === cfg.model ? "selected" : ""}>${esc(m)}</option>`).join("") || `<option value="">(salve a chave para carregar)</option>`;
 }
 function openCfg(){
-  $("#cfgKey").value = cfg.key || ""; $("#cfgCKey").value = cfg.ckey || ""; $("#cfgProv").value = cfg.prov || "gemini";
+  $("#cfgKey").value = cfg.key || ""; $("#cfgCKey").value = cfg.ckey || "";
+  $("#ckeyState").textContent = cfg.ckey ? `Chave salva neste aparelho (termina em …${cfg.ckey.slice(-4)})` : ""; $("#cfgProv").value = cfg.prov || "gemini";
   $("#cfgGoal").value = meta.goal; fillModels(cfg.models || []);
   $("#cfgFb").value = ""; $("#syncMsg").innerHTML = ""; fillSyncInfo();
   loadFbMod().then(() => { const c = pendingConfig(); if (c) fbApp(c); }).catch(() => {});
@@ -976,19 +978,35 @@ $("#loadModels").onclick = async () => {
   catch (e) { alert(e.message); }
 };
 $("#saveCfg").onclick = async () => {
-  const key = $("#cfgKey").value.trim();
-  const keyChanged = key !== cfg.key;
-  cfg.ckey = $("#cfgCKey").value.trim(); cfg.prov = $("#cfgProv").value;
-  if (cfg.prov === "claude" && !cfg.ckey) { alert("Cole a chave do Claude ou escolha o Gemini."); return; }
-  cfg.key = key; cfg.model = $("#cfgModel").value || cfg.model;
-  if (key && (keyChanged || !cfg.model)) {
-    try { const ms = await listModels(key); cfg.models = ms; if (!ms.includes(cfg.model)) cfg.model = ms[0] || ""; }
-    catch (e) { alert(e.message); return; }
-  }
+  const key = $("#cfgKey").value.trim(), ckey = $("#cfgCKey").value.trim();
+  const keyChanged = key !== cfg.key, ckeyChanged = ckey !== cfg.ckey;
+  cfg.ckey = ckey; cfg.key = key; cfg.prov = $("#cfgProv").value;
+  if (cfg.prov === "claude" && !ckey) cfg.prov = "gemini";
+  cfg.model = $("#cfgModel").value || cfg.model;
   const g = +$("#cfgGoal").value || 2000;
   if (g !== +meta.goal) { meta.goal = g; saveMeta(); markMetaDirty(); }
-  save("cal_cfg", cfg); $("#dlgCfg").close(); render();
+  // salva antes de qualquer verificação: falha de rede ou de uma chave não pode descartar a outra
+  save("cal_cfg", cfg); render();
+  const msgs = [];
+  $("#saveCfg").disabled = true; $("#saveCfg").textContent = "Verificando…";
+  if (ckey && ckeyChanged) msgs.push(await checkClaude(ckey));
+  if (key && (keyChanged || !cfg.model)) {
+    try { const ms = await listModels(key); cfg.models = ms; if (!ms.includes(cfg.model)) cfg.model = ms[0] || ""; save("cal_cfg", cfg); msgs.push("✓ Chave do Gemini ok"); }
+    catch (e) { msgs.push("⚠️ Gemini: " + e.message + " (a chave foi salva mesmo assim)"); }
+  }
+  $("#saveCfg").disabled = false; $("#saveCfg").textContent = "Salvar";
+  if (msgs.some(m => m.startsWith("⚠️"))) { $("#syncMsg").innerHTML = ""; alert(msgs.join("\n")); fillModels(cfg.models || []); return; }
+  $("#dlgCfg").close();
 };
+async function checkClaude(k){
+  // lista de modelos: valida a chave sem gastar créditos
+  try {
+    const r = await fetch("https://api.anthropic.com/v1/models?limit=1", { headers: { "x-api-key": k, "anthropic-version": "2023-06-01", "anthropic-dangerous-direct-browser-access": "true" } });
+    if (r.ok) return "✓ Chave do Claude ok";
+    if (r.status === 401) return "⚠️ Claude: chave inválida. Confira se copiou inteira (começa com sk-ant-). Ela foi salva mesmo assim.";
+    return "⚠️ Claude: resposta " + r.status + " ao verificar. A chave foi salva.";
+  } catch { return "⚠️ Claude: sem conexão para verificar. A chave foi salva."; }
+}
 $("#exportBtn").onclick = () => {
   const blob = new Blob([JSON.stringify({ versao: 2, entries: live(), meta }, null, 1)], { type: "application/json" });
   const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = `calorias-${isoDay(new Date())}.json`; a.click();
