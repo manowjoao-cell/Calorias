@@ -77,6 +77,8 @@ input,select,textarea{width:100%;padding:10px;border:1px solid var(--bd);border-
 .foot .btn{flex:1}
 .empty{text-align:center;color:var(--mut);padding:20px 0;font-size:14px}
 .note{font-size:12px;color:var(--mut);margin-top:6px;line-height:1.4}
+#updBar{position:fixed;left:12px;right:12px;top:calc(64px + env(safe-area-inset-top));z-index:50;background:var(--txt);color:var(--bg);border-radius:12px;padding:10px 12px;display:none;align-items:center;gap:10px;font-size:14px;box-shadow:0 4px 16px rgba(0,0,0,.25);max-width:540px;margin:0 auto}
+#updBar button{margin-left:auto}
 </style>
 </head>
 <body>
@@ -86,6 +88,7 @@ input,select,textarea{width:100%;padding:10px;border:1px solid var(--bd);border-
   <button class="ibtn" id="btnCfg" aria-label="Configurações">⚙️</button>
 </header>
 
+<div id="updBar"><span>Nova versão do app disponível.</span><button class="btn sm pri" id="updGo">Atualizar</button></div>
 <main>
   <div class="card">
     <div class="daynav">
@@ -217,6 +220,8 @@ input,select,textarea{width:100%;padding:10px;border:1px solid var(--bd);border-
     <input type="file" id="importIn" accept="application/json" hidden>
   </div>
   <div class="note">Sem sincronização, os registros ficam só neste navegador.</div>
+  <h3>Versão do app</h3>
+  <div class="row"><span class="note" id="verTxt" style="margin:0"></span><button class="btn sm" id="updCheck" style="margin-left:auto">Procurar atualização</button></div>
   <div class="foot">
     <button class="btn" id="closeCfg">Fechar</button>
     <button class="btn pri" id="saveCfg">Salvar</button>
@@ -1111,6 +1116,36 @@ $("#importIn").onchange = async ev => {
     $("#dlgCfg").close(); render();
   } catch (e) { alert(e.message); }
 };
+
+/* ---------- Atualização do app ---------- */
+// Aumentar APP_VERSION a cada publicação. O app compara com a versão no servidor e oferece recarregar.
+const APP_VERSION = "2026-11-30.6";
+async function remoteVersion(){
+  // a consulta com parâmetro único evita o cache do navegador e do GitHub Pages
+  const r = await fetch(`index.html?nv=${Date.now()}`, { cache: "no-store" });
+  const m = (await r.text()).match(/APP_VERSION = "([^"]+)"/);
+  return m ? m[1] : null;
+}
+async function checkUpdate(manual = false){
+  try {
+    const v = await remoteVersion();
+    if (v && v !== APP_VERSION) { $("#updBar").style.display = "flex"; if (manual) $("#dlgCfg").close(); }
+    else if (manual) alert("Você já está na versão mais recente (" + APP_VERSION + ").");
+  } catch { if (manual) alert("Sem conexão para procurar atualização."); }
+}
+function applyUpdate(){
+  const go = () => location.replace(location.pathname + "?v=" + Date.now());
+  // salva o que estiver pendente antes de recarregar
+  if (cfg.sync && (metaDirty || dirtyMonths.size)) syncNow().finally(go); else go();
+}
+$("#updGo").onclick = applyUpdate;
+$("#updCheck").onclick = () => checkUpdate(true);
+$("#verTxt").textContent = "Versão " + APP_VERSION;
+document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") checkUpdate(); });
+setInterval(checkUpdate, 30 * 60000);
+setTimeout(checkUpdate, 3000);
+// limpa o ?v= da barra de endereço depois de atualizar
+if (/[?&]v=/.test(location.search)) history.replaceState(null, "", location.pathname);
 
 /* ---------- Início ---------- */
 // migração da versão anterior (meta ficava em cal_favs e cfg.goal)

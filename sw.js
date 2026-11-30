@@ -2,7 +2,7 @@
 // Páginas: busca na rede primeiro (para pegar atualizações) e usa o cache se estiver offline.
 // Bibliotecas e ícones: cache primeiro (não mudam).
 // Chamadas às APIs de IA, Firebase e Open Food Facts nunca são guardadas.
-const CACHE = "calorias-v2";
+const CACHE = "calorias-v3";
 const STATIC = ["./vendor/firebase.js", "./vendor/zxing.min.js", "./icon-192.png", "./icon-512.png", "./apple-touch-icon.png", "./manifest.webmanifest"];
 
 self.addEventListener("install", e => {
@@ -23,7 +23,9 @@ self.addEventListener("fetch", e => {
     })));
     return;
   }
-  e.respondWith(fetch(e.request).then(res => {
+  // páginas: sempre confere no servidor (sem usar o cache HTTP de 10 min do GitHub Pages)
+  const req = e.request.mode === "navigate" ? new Request(e.request.url, { cache: "no-cache", credentials: "same-origin" }) : e.request;
+  e.respondWith(fetch(req).then(res => {
     if (res.ok) { const copy = res.clone(); caches.open(CACHE).then(c => c.put(e.request, copy)); }
     return res;
   }).catch(() => caches.match(e.request, { ignoreSearch: true }).then(r => r || caches.match("./"))));
