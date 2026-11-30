@@ -374,10 +374,19 @@ function renderWeight(){
     svg.style.display = "";
   } else svg.style.display = "none";
 
-  const est = estimateTDEE();
+  const est = estimateTDEE(), fo = formulaTDEE();
+  const foTxt = fo ? `Gasto pela fórmula: <b>${nf(fo.tdee)} kcal/dia</b> <span class="note">(metabolismo basal ${nf(fo.tmb)} kcal × atividade; Mifflin-St Jeor)</span><br>` : "";
+  if (!est.ok && fo) {
+    const sug = Math.round(fo.tdee / 50) * 50;
+    $("#tdee").innerHTML = foTxt +
+      `<span class="note">É uma média para pessoas com o seu perfil; o gasto real pode variar uns 10% para mais ou para menos. Com 3 pesagens em 10 dias e 10 dias de refeições registradas, o app calcula também o seu gasto real.</span> ` +
+      (sug !== +meta.goal ? `<button class="btn sm" id="useTdee">Usar ${nf(sug)} como meta de manutenção</button>` : "");
+    const b = $("#useTdee"); if (b) b.onclick = () => { meta.goal = sug; saveMeta(); markMetaDirty(); render(); };
+    return;
+  }
   if (est.ok) {
     const sug = Math.round(est.tdee / 50) * 50;
-    $("#tdee").innerHTML = `Gasto estimado: <b>${nf(est.tdee)} kcal/dia</b><br>` +
+    $("#tdee").innerHTML = foTxt + `Gasto real pelos seus dados: <b>${nf(est.tdee)} kcal/dia</b><br>` +
       `Média ingerida ${nf(est.avgIn)} kcal · peso ${est.slopeWeek >= 0 ? "+" : ""}${nf(est.slopeWeek,2)} kg/semana ` +
       `(${est.logged} dias registrados, ${est.ws} pesagens, últimos 28 dias).<br>` +
       `<span class="note">Refeições esquecidas fazem o gasto parecer menor do que é.</span> ` +
@@ -409,11 +418,49 @@ function renderIMC(){
     txt = `IMC <b>${nf(imc, 1)}</b> · ${imcFaixa(imc)}<br>`;
   } else txt = `Registre o peso para ver o IMC.<br>`;
   box.innerHTML = txt + `Faixa de peso normal para ${nf(h)} cm: ${nf(faixa[0], 1)} a ${nf(faixa[1], 1)} kg · <a href="#" id="hEdit" style="color:var(--pri)">alterar altura</a>` +
-    `<br><span class="note">O IMC não separa músculo de gordura; serve como referência geral para adultos.</span>`;
+    `<br><span class="note">O IMC não separa músculo de gordura; serve como referência geral para adultos.</span>` + perfilHTML();
+  bindPerfil();
   $("#hEdit").onclick = ev => {
     ev.preventDefault();
     const v = prompt("Altura em cm:", h);
     if (v !== null) { const n = parseFloat(String(v).replace(",", ".")); if (n >= 100 && n <= 250) { meta.height = Math.round(n); saveMeta(); markMetaDirty(); render(); } else alert("Digite a altura em cm, ex.: 175"); }
+  };
+}
+/* ---------- Gasto pela fórmula (Mifflin-St Jeor) ---------- */
+const ATIV = [[1.2, "sedentário (pouco ou nenhum exercício)"], [1.375, "leve (exercício 1 a 3 dias/semana)"], [1.55, "moderado (3 a 5 dias/semana)"], [1.725, "intenso (6 a 7 dias/semana)"], [1.9, "muito intenso (treino pesado ou trabalho físico)"]];
+function perfilOk(){ return meta.height && meta.birthYear && meta.sex && meta.act; }
+function formulaTDEE(){
+  const ws = [...meta.weights].sort((a,b) => a.date.localeCompare(b.date)), last = ws[ws.length-1];
+  if (!perfilOk() || !last) return null;
+  const age = new Date().getFullYear() - meta.birthYear;
+  const tmb = 10 * last.kg + 6.25 * meta.height - 5 * age + (meta.sex === "m" ? 5 : -161);
+  return { tmb, tdee: tmb * meta.act, age, kg: last.kg };
+}
+function perfilHTML(){
+  if (perfilOk() && !perfilEditing) {
+    const sx = meta.sex === "m" ? "masculino" : "feminino", at = ATIV.find(a => a[0] === meta.act)?.[1].split(" (")[0] || "";
+    return `<div class="note" style="margin-top:6px">${new Date().getFullYear() - meta.birthYear} anos · ${sx} · atividade ${at} · <a href="#" id="pEdit" style="color:var(--pri)">alterar</a></div>`;
+  }
+  return `<div style="margin-top:10px;border-top:1px solid var(--bd);padding-top:10px">
+    <div class="mut">Para estimar o gasto calórico:</div>
+    <div class="row" style="margin-top:6px">
+      <input id="pAno" type="number" inputmode="numeric" placeholder="Ano de nascimento" value="${meta.birthYear || ""}">
+      <select id="pSexo"><option value="">Sexo</option><option value="m" ${meta.sex === "m" ? "selected" : ""}>Masculino</option><option value="f" ${meta.sex === "f" ? "selected" : ""}>Feminino</option></select>
+    </div>
+    <select id="pAtiv" style="margin-top:6px"><option value="">Nível de atividade</option>${ATIV.map(([f, t]) => `<option value="${f}" ${meta.act === f ? "selected" : ""}>${t}</option>`).join("")}</select>
+    <button class="btn pri" id="pSave" style="margin-top:6px;width:100%">Salvar perfil</button>
+  </div>`;
+}
+let perfilEditing = false;
+function bindPerfil(){
+  const e = $("#pEdit"); if (e) e.onclick = ev => { ev.preventDefault(); perfilEditing = true; render(); };
+  const b = $("#pSave"); if (!b) return;
+  b.onclick = () => {
+    const ano = +$("#pAno").value, sexo = $("#pSexo").value, at = +$("#pAtiv").value, y = new Date().getFullYear();
+    if (!(ano > y - 110 && ano < y - 10)) return alert("Digite o ano de nascimento, ex.: 1992");
+    if (!sexo || !at) return alert("Escolha o sexo e o nível de atividade.");
+    meta.birthYear = ano; meta.sex = sexo; meta.act = at; perfilEditing = false;
+    saveMeta(); markMetaDirty(); render();
   };
 }
 function saveHeight(){
