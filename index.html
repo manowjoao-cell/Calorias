@@ -124,6 +124,15 @@ input,select,textarea{width:100%;padding:10px;border:1px solid var(--bd);border-
     <svg class="spark" id="wSpark" viewBox="0 0 300 70" preserveAspectRatio="none"></svg>
     <div class="sum" id="tdee"></div>
   </div>
+
+  <div class="card" id="medCard">
+    <div class="row" style="justify-content:space-between">
+      <span class="mut" id="medTitle">Medicação semanal</span>
+      <button class="btn sm" id="medHist">Histórico</button>
+    </div>
+    <div id="medBody" class="sum"></div>
+    <button class="btn pri" id="medAdd" style="width:100%;margin-top:10px">💉 Registrar aplicação</button>
+  </div>
 </main>
 
 <div class="fab">
@@ -172,6 +181,39 @@ input,select,textarea{width:100%;padding:10px;border:1px solid var(--bd);border-
     <button class="btn" id="closeQuick">Fechar</button>
     <button class="btn pri" id="descGo">Analisar texto</button>
   </div>
+</div></dialog>
+
+<!-- Aplicação da medicação -->
+<dialog id="dlgMed"><div class="dlg">
+  <h2 id="medDlgTitle">Registrar aplicação</h2>
+  <label>Medicamento</label>
+  <input id="mdNome" placeholder="ex.: Tirzepatida">
+  <div class="row">
+    <div style="flex:1"><label>Data</label><input type="date" id="mdData"></div>
+    <div style="flex:1"><label>Hora</label><input type="time" id="mdHora"></div>
+  </div>
+  <label>Dose (mg), conforme a receita</label>
+  <input id="mdDose" type="number" inputmode="decimal" step="0.25" min="0">
+  <label>Local da aplicação</label>
+  <select id="mdLocal"></select>
+  <div class="note" id="mdLocalSug"></div>
+  <label>Sintomas desde a última aplicação (opcional)</label>
+  <div class="chips" id="mdSint"></div>
+  <label>Observação (opcional)</label>
+  <input id="mdObs" placeholder="ex.: troquei de caneta, apliquei atrasado">
+  <div class="foot">
+    <button class="btn del" id="mdDel" style="flex:0 0 auto">Apagar</button>
+    <button class="btn" id="mdCancel">Cancelar</button>
+    <button class="btn pri" id="mdSave">Salvar</button>
+  </div>
+</div></dialog>
+
+<dialog id="dlgMedHist"><div class="dlg">
+  <h2>Histórico de aplicações</h2>
+  <label>Intervalo entre doses (dias), conforme a receita</label>
+  <input id="mdInt" type="number" inputmode="numeric" min="1" max="60">
+  <div id="medList" style="margin-top:12px"></div>
+  <div class="foot"><button class="btn" id="mhClose">Fechar</button></div>
 </div></dialog>
 
 <!-- Configurações -->
@@ -326,6 +368,7 @@ function render(){
       (logged.length < 7 ? `<br>Dias sem registro ficam fora da média.` : "");
   } else $("#weekSum").textContent = "";
   renderWeight();
+  renderMed();
 }
 
 $("#prevDay").onclick = () => { curDay = shiftDay(curDay,-1); render(); };
@@ -374,7 +417,14 @@ function renderWeight(){
     const t0 = recent[0].date, tN = daysBetween(t0, recent[recent.length-1].date) || 1;
     const ks = recent.flatMap(p => [p.kg, p.t]), lo = Math.min(...ks) - 0.3, hi = Math.max(...ks) + 0.3;
     const X = d => 6 + daysBetween(t0, d) / tN * 288, Y = k => 64 - (k - lo) / (hi - lo) * 58;
-    svg.innerHTML = `<polyline fill="none" stroke="var(--pri)" stroke-width="2.5" points="${recent.map(p => X(p.date)+","+Y(p.t)).join(" ")}"/>` +
+    // linhas verticais onde a dose da medicação mudou
+    let marks = "", prevMg = null;
+    for (const d of (meta.med?.doses ? dosesOrd() : [])) {
+      if (d.mg !== prevMg && d.date >= t0 && d.date <= recent[recent.length-1].date)
+        marks += `<line x1="${X(d.date)}" x2="${X(d.date)}" y1="2" y2="68" stroke="var(--warn)" stroke-width="1" stroke-dasharray="3 3" opacity=".7"/><text x="${X(d.date)+2}" y="10" font-size="9" fill="var(--warn)">${nf(d.mg, d.mg % 1 ? 1 : 0)}mg</text>`;
+      prevMg = d.mg;
+    }
+    svg.innerHTML = marks + `<polyline fill="none" stroke="var(--pri)" stroke-width="2.5" points="${recent.map(p => X(p.date)+","+Y(p.t)).join(" ")}"/>` +
       recent.map(p => `<circle cx="${X(p.date)}" cy="${Y(p.kg)}" r="2.5" fill="var(--mut)"/>`).join("");
     svg.style.display = "";
   } else svg.style.display = "none";
@@ -1117,9 +1167,118 @@ $("#importIn").onchange = async ev => {
   } catch (e) { alert(e.message); }
 };
 
+/* ---------- Medicação semanal (ex.: tirzepatida) ---------- */
+// Tudo vem do que o usuário registra: o app não sugere dose nem conduta.
+const LOCAIS = ["Abdômen esquerdo", "Abdômen direito", "Coxa esquerda", "Coxa direita", "Braço esquerdo", "Braço direito"];
+const SINTOMAS = ["Náusea", "Vômito", "Diarreia", "Prisão de ventre", "Azia / refluxo", "Cansaço", "Pouco apetite", "Nenhum"];
+function med(){ meta.med ||= { nome: "Tirzepatida", intervalo: 7, doses: [] }; meta.med.doses ||= []; return meta.med; }
+const dosesOrd = () => [...med().doses].sort((a,b) => (a.date+a.time).localeCompare(b.date+b.time));
+function proxLocal(){
+  const ds = dosesOrd(); if (!ds.length) return LOCAIS[0];
+  const i = LOCAIS.indexOf(ds[ds.length-1].local);
+  return LOCAIS[(i + 1) % LOCAIS.length];
+}
+const fmtData = d => new Date(d+"T12:00:00").toLocaleDateString("pt-BR",{weekday:"short",day:"2-digit",month:"2-digit"});
+function pesoEm(date){
+  // pesagem mais próxima até 3 dias antes/depois da data
+  let best = null;
+  for (const w of meta.weights) { const dd = Math.abs(daysBetween(date, w.date)); if (dd <= 3 && (!best || dd < best.dd)) best = { ...w, dd }; }
+  return best;
+}
+function renderMed(){
+  const m = med(), ds = dosesOrd();
+  $("#medTitle").textContent = m.nome || "Medicação semanal";
+  if (!ds.length) {
+    $("#medBody").innerHTML = `Registre cada aplicação para acompanhar a data da próxima dose, o rodízio dos locais e o peso desde o início.`;
+    return;
+  }
+  const last = ds[ds.length-1], first = ds[0];
+  const prox = shiftDay(last.date, +m.intervalo || 7), hoje = isoDay(new Date());
+  const faltam = daysBetween(hoje, prox);
+  const proxTxt = faltam > 1 ? `em ${faltam} dias` : faltam === 1 ? "amanhã" : faltam === 0 ? "<b>hoje</b>"
+    : `<b style="color:var(--warn)">atrasada há ${-faltam} dia${faltam < -1 ? "s" : ""}</b> · em caso de dose esquecida, siga a orientação do seu médico ou da bula`;
+  let h = `Última: <b>${fmtData(last.date)}</b> · ${nf(last.mg, last.mg % 1 ? 2 : 0)} mg · ${esc(last.local)}<br>` +
+          `Próxima: <b>${fmtData(prox)}</b> (${proxTxt})<br>` +
+          `Próximo local no rodízio: <b>${proxLocal()}</b>`;
+  // peso desde o início
+  const w0 = pesoEm(first.date), ws = [...meta.weights].sort((a,b) => a.date.localeCompare(b.date)), wN = ws[ws.length-1];
+  if (w0 && wN && wN.date > w0.date) {
+    const dif = wN.kg - w0.kg, sem = Math.max(1, daysBetween(w0.date, wN.date) / 7);
+    h += `<br>Desde o início (${fmtData(first.date)}): <b>${dif <= 0 ? "" : "+"}${nf(dif, 1)} kg</b> em ${nf(sem, 0)} semana${sem >= 2 ? "s" : ""} (${nf(dif / sem, 2)} kg/semana)`;
+  }
+  h += `<br>${ds.length} aplicaç${ds.length > 1 ? "ões" : "ão"} registrada${ds.length > 1 ? "s" : ""} · dose atual ${nf(last.mg, last.mg % 1 ? 2 : 0)} mg`;
+  // sintomas recentes
+  const recentes = ds.slice(-4).flatMap(d => d.sint || []).filter(x => x !== "Nenhum");
+  if (recentes.length) {
+    const cont = {}; recentes.forEach(x => cont[x] = (cont[x] || 0) + 1);
+    h += `<br><span class="note">Sintomas nas últimas 4 semanas: ${Object.entries(cont).map(([k,v]) => `${k}${v > 1 ? " (" + v + "×)" : ""}`).join(", ")}</span>`;
+  }
+  $("#medBody").innerHTML = h;
+}
+let medEdit = null;
+function openMedDlg(d){
+  const m = med(), ds = dosesOrd(), last = ds[ds.length-1];
+  medEdit = d ? d.id : null;
+  $("#medDlgTitle").textContent = d ? "Editar aplicação" : "Registrar aplicação";
+  $("#mdNome").value = m.nome || "";
+  $("#mdData").value = d?.date || isoDay(new Date());
+  $("#mdHora").value = d?.time || new Date().toTimeString().slice(0,5);
+  $("#mdDose").value = d?.mg ?? last?.mg ?? "";
+  const sug = proxLocal();
+  $("#mdLocal").innerHTML = LOCAIS.map(l => `<option ${l === (d?.local || sug) ? "selected" : ""}>${l}</option>`).join("");
+  $("#mdLocalSug").textContent = d ? "" : `Sugestão pelo rodízio: ${sug}${last ? ` (a última foi em ${last.local.toLowerCase()})` : ""}.`;
+  const sel = new Set(d?.sint || []);
+  $("#mdSint").innerHTML = SINTOMAS.map(x => `<button class="chip" data-s="${x}" style="${sel.has(x) ? "background:var(--pri);color:#fff;border-color:var(--pri)" : ""}">${x}</button>`).join("");
+  $("#mdObs").value = d?.obs || "";
+  $("#mdDel").style.display = d ? "" : "none";
+  $("#dlgMed").showModal();
+}
+$("#mdSint").onclick = ev => {
+  const b = ev.target.closest("[data-s]"); if (!b) return;
+  const on = !b.style.background;
+  if (b.dataset.s === "Nenhum" && on) $("#mdSint").querySelectorAll("[data-s]").forEach(x => x.style.cssText = "");
+  else if (on) { const n = $("#mdSint").querySelector('[data-s="Nenhum"]'); n.style.cssText = ""; }
+  b.style.cssText = on ? "background:var(--pri);color:#fff;border-color:var(--pri)" : "";
+};
+$("#medAdd").onclick = () => openMedDlg(null);
+$("#mdCancel").onclick = () => $("#dlgMed").close();
+$("#mdSave").onclick = () => {
+  const mg = parseFloat(String($("#mdDose").value).replace(",", "."));
+  if (!(mg > 0)) return alert("Digite a dose em mg, conforme a receita.");
+  const m = med();
+  m.nome = $("#mdNome").value.trim() || "Medicação";
+  const reg = {
+    id: medEdit || now().toString(36), date: $("#mdData").value || isoDay(new Date()), time: $("#mdHora").value || "12:00",
+    mg, local: $("#mdLocal").value, sint: [...$("#mdSint").querySelectorAll("[data-s]")].filter(b => b.style.background).map(b => b.dataset.s),
+    obs: $("#mdObs").value.trim()
+  };
+  m.doses = m.doses.filter(d => d.id !== reg.id); m.doses.push(reg);
+  saveMeta(); markMetaDirty(); $("#dlgMed").close(); render();
+};
+$("#mdDel").onclick = () => {
+  if (!medEdit || !confirm("Apagar este registro de aplicação?")) return;
+  med().doses = med().doses.filter(d => d.id !== medEdit);
+  saveMeta(); markMetaDirty(); $("#dlgMed").close(); if ($("#dlgMedHist").open) fillMedHist(); render();
+};
+function fillMedHist(){
+  const ds = dosesOrd().reverse();
+  $("#mdInt").value = med().intervalo || 7;
+  $("#medList").innerHTML = ds.length ? ds.map(d => {
+    const w = pesoEm(d.date);
+    return `<div class="item" data-md="${d.id}" style="cursor:pointer">
+      <div class="top"><b>${fmtData(d.date)} ${esc(d.time)}</b><span>${nf(d.mg, d.mg % 1 ? 2 : 0)} mg</span></div>
+      <div class="note">${esc(d.local)}${w ? ` · peso ${nf(w.kg,1)} kg` : ""}${(d.sint||[]).length ? " · " + d.sint.map(esc).join(", ") : ""}${d.obs ? " · " + esc(d.obs) : ""}</div>
+    </div>`;
+  }).join("") : `<div class="empty">Nenhuma aplicação registrada.</div>`;
+}
+$("#medHist").onclick = () => { fillMedHist(); $("#dlgMedHist").showModal(); };
+$("#medList").onclick = ev => { const it = ev.target.closest("[data-md]"); if (it) openMedDlg(med().doses.find(d => d.id === it.dataset.md)); };
+$("#mdInt").onchange = () => { const v = +$("#mdInt").value; if (v >= 1 && v <= 60) { med().intervalo = v; saveMeta(); markMetaDirty(); render(); } };
+$("#mhClose").onclick = () => $("#dlgMedHist").close();
+
 /* ---------- Atualização do app ---------- */
 // Aumentar APP_VERSION a cada publicação. O app compara com a versão no servidor e oferece recarregar.
-const APP_VERSION = "2026-11-30.8";
+const APP_VERSION = "2026-11-30.9";
 async function remoteVersion(){
   // a consulta com parâmetro único evita o cache do navegador e do GitHub Pages
   const r = await fetch(`index.html?nv=${Date.now()}`, { cache: "no-store" });
