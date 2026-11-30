@@ -571,7 +571,7 @@ function setStatus(html){ $("#status").innerHTML = html; }
 function fmtMedida(it){
   if (!(it.gm > 0) || !it.medida) return "";
   const q = Math.round(it.g / it.gm * 2) / 2;
-  return `≈ ${nf(q, q % 1 ? 1 : 0)} ${esc(it.medida)}${q !== 1 && !/s$/.test(it.medida) ? "(s)" : ""} · 1 = ${r0(it.gm)} g`;
+  return `≈ ${nf(q, q % 1 ? 1 : 0)} × ${esc(it.medida)} (${r0(it.gm)} g cada)`;
 }
 function renderItems(){
   const its = draft.itens;
