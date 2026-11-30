@@ -192,13 +192,17 @@ input,select,textarea{width:100%;padding:10px;border:1px solid var(--bd);border-
 
   <h3>Sincronização (Firebase)</h3>
   <div id="syncInfo" class="note"></div>
-  <label>Configuração do Firebase</label>
-  <textarea id="cfgFb" rows="3" placeholder='Cole aqui o bloco "const firebaseConfig = { ... }" do console do Firebase, ou a chave de sincronização de outro aparelho'></textarea>
-  <div class="row" style="margin-top:8px;flex-wrap:wrap">
-    <button class="btn sm pri" id="syncOn">Ativar sincronização</button>
-    <button class="btn sm" id="syncCopy">Copiar chave para outro aparelho</button>
-    <button class="btn sm del" id="syncOff">Desativar</button>
+  <div id="fbCfgBox">
+    <label>Configuração do Firebase</label>
+    <textarea id="cfgFb" rows="3" placeholder='Cole aqui o bloco "const firebaseConfig = { ... }" do console do Firebase'></textarea>
   </div>
+  <div class="row" style="margin-top:8px;flex-wrap:wrap">
+    <button class="btn sm pri" id="syncGoogle">Entrar com Google</button>
+    <button class="btn sm" id="syncOn">Usar chave sem login</button>
+    <button class="btn sm" id="syncCopy">Copiar chave</button>
+    <button class="btn sm del" id="syncOff">Sair / desativar</button>
+  </div>
+  <div class="note">Com o Google, basta entrar com a mesma conta em cada aparelho. A chave sem login serve se o login do Google não funcionar no app da tela inicial.</div>
   <div id="syncMsg"></div>
 
   <h3>Porções aprendidas</h3>
@@ -764,9 +768,12 @@ $("#descGo").onclick = () => {
 };
 
 /* ---------- Sincronização (Firebase) ---------- */
-// Dados ficam em calorias/{código}: meta no documento, refeições em subdocumentos por mês.
-// O código é longo e aleatório; quem não tem o código não acha os dados.
-let fb = null;              // { db, fns }
+// Dois modos:
+//  google: calorias/{uid do Google}; só o dono acessa.
+//  chave:  calorias/{código aleatório}; login anônimo, quem tem o código acessa.
+// A configuração do Firebase não é segredo: identifica o projeto, quem protege os dados são as regras.
+const FB_CONFIG = null; // preenchido quando a configuração do projeto for fixada no app
+let fb = null, fbMod = null;
 let dirtyMonths = new Set(load("cal_dirty", []));
 let metaDirty = load("cal_metaDirty", false);
 let pushTimer = null, syncing = false;
@@ -776,28 +783,41 @@ function markDirty(date){ dirtyMonths.add(monthOf(date)); persistDirty(); schedu
 function markMetaDirty(){ metaDirty = true; persistDirty(); schedulePush(); }
 function schedulePush(){ if (!cfg.sync) return; clearTimeout(pushTimer); pushTimer = setTimeout(syncNow, 1500); }
 function setSyncTag(t){ $("#syncTag").textContent = t; }
+const plain = o => JSON.parse(JSON.stringify(o)); // Firestore rejeita campos undefined
 
 function parseFbConfig(txt){
-  txt = txt.trim();
-  // chave de outro aparelho: base64 de {c: config, k: código}
+  txt = (txt || "").trim();
   if (/^[A-Za-z0-9+/=]{40,}$/.test(txt)) {
     try { const o = JSON.parse(decodeURIComponent(escape(atob(txt)))); if (o.c?.apiKey && o.k) return o; } catch {}
   }
   const c = {};
   for (const m of txt.matchAll(/["']?(\w+)["']?\s*:\s*["']([^"']+)["']/g)) c[m[1]] = m[2];
   if (!c.apiKey || !c.projectId) return null;
-  return { c: { apiKey: c.apiKey, authDomain: c.authDomain, projectId: c.projectId, appId: c.appId } };
+  return { c: { apiKey: c.apiKey, authDomain: c.authDomain || c.projectId + ".firebaseapp.com", projectId: c.projectId, appId: c.appId } };
 }
-const plain = o => JSON.parse(JSON.stringify(o)); // Firestore rejeita campos undefined
 function randomCode(){ const a = new Uint8Array(18); crypto.getRandomValues(a); return Array.from(a, b => "abcdefghijkmnpqrstuvwxyz23456789"[b % 32]).join(""); }
+
+async function loadFbMod(){ return fbMod ||= await import("./vendor/firebase.js"); }
+const apps = {};
+function fbApp(c){
+  const k = c.projectId;
+  if (!apps[k]) { const app = fbMod.initializeApp(c, "cal-" + k); apps[k] = { app, auth: fbMod.getAuth(app), db: fbMod.getFirestore(app) }; }
+  return apps[k];
+}
+const authReady = auth => new Promise(res => { const off = fbMod.onAuthStateChanged(auth, u => { off(); res(u); }); });
 
 async function fbInit(){
   if (fb) return fb;
-  const fns = await import("./vendor/firebase.js");
-  const app = fns.initializeApp(cfg.sync.c, "calorias");
-  const auth = fns.getAuth(app);
-  if (!auth.currentUser) await fns.signInAnonymously(auth);
-  fb = { db: fns.getFirestore(app), fns };
+  await loadFbMod();
+  const { auth, db } = fbApp(cfg.sync.c);
+  let user = await authReady(auth);
+  if (cfg.sync.mode === "google") {
+    if (!user) { try { user = (await fbMod.getRedirectResult(auth))?.user || null; } catch {} }
+    if (!user || user.isAnonymous) throw new Error("google-signed-out");
+  } else if (!user) {
+    user = (await fbMod.signInAnonymously(auth)).user;
+  }
+  fb = { db, fns: fbMod, id: cfg.sync.mode === "google" ? user.uid : cfg.sync.k };
   return fb;
 }
 function mergeEntries(remote){
@@ -813,15 +833,13 @@ async function syncNow(){
   if (!cfg.sync || syncing) return;
   syncing = true; setSyncTag("☁️ …");
   try {
-    const { db, fns } = await fbInit();
-    const root = `calorias/${cfg.sync.k}`;
-    // 1) baixa e mescla
+    const { db, fns, id } = await fbInit();
+    const root = `calorias/${id}`;
     const metaSnap = await fns.getDoc(fns.doc(db, root));
     let changed = false;
     if (metaSnap.exists()) {
       const rm = metaSnap.data();
       if ((rm.upd || 0) > (meta.upd || 0)) {
-        // une pesagens dos dois lados; o resto vem do lado mais recente
         const byDate = new Map(meta.weights.map(w => [w.date, w]));
         (rm.weights || []).forEach(w => byDate.set(w.date, w));
         meta = { ...rm, weights: [...byDate.values()], learned: rm.learned || {}, favs: rm.favs || [] };
@@ -831,12 +849,9 @@ async function syncNow(){
     const ms = await fns.getDocs(fns.collection(db, root, "meses"));
     const remoteMonths = new Set();
     ms.forEach(d => { remoteMonths.add(d.id); if (mergeEntries(d.data().entries || [])) changed = true; });
-    // meses locais que não existem na nuvem precisam subir
     entries.forEach(e => { if (!remoteMonths.has(monthOf(e.date))) dirtyMonths.add(monthOf(e.date)); });
-    // 2) sobe o que mudou
     for (const m of [...dirtyMonths]) {
-      const list = entries.filter(e => monthOf(e.date) === m);
-      await fns.setDoc(fns.doc(db, root, "meses", m), plain({ entries: list }));
+      await fns.setDoc(fns.doc(db, root, "meses", m), plain({ entries: entries.filter(e => monthOf(e.date) === m) }));
       dirtyMonths.delete(m);
     }
     if (metaDirty) { await fns.setDoc(fns.doc(db, root), plain(meta)); metaDirty = false; }
@@ -845,44 +860,85 @@ async function syncNow(){
     setSyncTag("☁️ ok");
   } catch (e) {
     console.warn(e);
-    setSyncTag(navigator.onLine ? "⚠️ sync" : "offline");
+    setSyncTag(String(e?.message) === "google-signed-out" ? "☁️ entrar" : navigator.onLine ? "⚠️ sync" : "offline");
     $("#syncMsg").innerHTML = `<div class="err">${esc(syncErrMsg(e))}</div>`;
   } finally { syncing = false; }
 }
 function syncErrMsg(e){
   const m = String(e?.code || e?.message || e);
-  if (/admin-restricted|operation-not-allowed/.test(m)) return "Ative o login Anônimo no Firebase: Authentication → Método de login → Anônimo.";
-  if (/permission-denied|insufficient permissions/i.test(m)) return "O Firestore recusou o acesso. Confira as regras de segurança (veja as instruções).";
-  if (/not-found|NOT_FOUND|database.*does not exist/i.test(m)) return "Crie o banco Firestore no console do Firebase.";
+  if (m === "google-signed-out") return "Você saiu da conta do Google neste aparelho. Toque em Entrar com Google.";
+  if (/popup-blocked/.test(m)) return "O navegador bloqueou a janela do Google. Toque de novo em Entrar com Google.";
+  if (/popup-closed|cancelled-popup/.test(m)) return "Login cancelado.";
+  if (/unauthorized-domain/.test(m)) return "Autorize o domínio manowjoao-cell.github.io no Firebase: Authentication → Configurações → Domínios autorizados.";
+  if (/admin-restricted|operation-not-allowed/.test(m)) return "Ative o método de login no Firebase: Authentication → Método de login (Google e/ou Anônimo).";
+  if (/permission-denied|insufficient permissions/i.test(m)) return "O Firestore recusou o acesso. Confira as regras de segurança.";
+  if (/not-found|NOT_FOUND|does not exist/i.test(m)) return "Crie o banco Firestore no console do Firebase.";
   if (/api-key|invalid-api-key/i.test(m)) return "Configuração do Firebase inválida. Cole de novo o bloco firebaseConfig.";
   return "Falha na sincronização: " + m;
 }
+function pendingConfig(){
+  const p = parseFbConfig($("#cfgFb").value);
+  return p?.c || cfg.sync?.c || FB_CONFIG;
+}
+function startSync(mode, c, k){
+  cfg.sync = { c, mode, k }; fb = null; save("cal_cfg", cfg);
+  metaDirty = true; entries.forEach(e => dirtyMonths.add(monthOf(e.date))); persistDirty();
+}
+// O popup do Google precisa abrir direto do toque, então o módulo e o app são preparados antes.
+$("#cfgFb").addEventListener("input", () => { const c = pendingConfig(); if (c && fbMod) fbApp(c); });
+$("#syncGoogle").onclick = async () => {
+  const c = pendingConfig();
+  if (!c) { $("#syncMsg").innerHTML = `<div class="err">Cole primeiro o bloco "const firebaseConfig = { ... }".</div>`; return; }
+  if (!fbMod) { $("#syncMsg").innerHTML = `<p><span class="spin"></span>Preparando…</p>`; await loadFbMod(); fbApp(c); $("#syncMsg").innerHTML = `<div class="note">Pronto. Toque de novo em Entrar com Google.</div>`; return; }
+  const { auth } = fbApp(c);
+  const provider = new fbMod.GoogleAuthProvider();
+  try {
+    const res = await fbMod.signInWithPopup(auth, provider);
+    startSync("google", c);
+    cfg.sync.email = res.user.email; save("cal_cfg", cfg);
+    $("#syncMsg").innerHTML = `<p><span class="spin"></span>Sincronizando…</p>`;
+    await syncNow();
+    if ($("#syncTag").textContent === "☁️ ok") $("#syncMsg").innerHTML = `<div class="ok">Conectado como ${esc(res.user.email)}.</div>`;
+    fillSyncInfo();
+  } catch (e) {
+    if (/popup-blocked|operation-not-supported-in-this-environment/.test(e?.code || "")) {
+      // app da tela inicial às vezes não abre popup: tenta redirecionar
+      startSync("google", c);
+      await fbMod.signInWithRedirect(auth, provider);
+      return;
+    }
+    $("#syncMsg").innerHTML = `<div class="err">${esc(syncErrMsg(e))}</div>`;
+  }
+};
 $("#syncOn").onclick = async () => {
   const p = parseFbConfig($("#cfgFb").value);
-  if (!p) { $("#syncMsg").innerHTML = `<div class="err">Não reconheci a configuração. Cole o bloco inteiro "const firebaseConfig = { ... }".</div>`; return; }
-  const k = p.k || cfg.sync?.k || randomCode();
-  if (p.k && entries.length && !confirm("Os registros deste aparelho serão unidos aos da nuvem. Continuar?")) return;
-  cfg.sync = { c: p.c, k }; fb = null; save("cal_cfg", cfg);
-  metaDirty = true; entries.forEach(e => dirtyMonths.add(monthOf(e.date))); persistDirty();
+  const c = p?.c || cfg.sync?.c || FB_CONFIG;
+  if (!c) { $("#syncMsg").innerHTML = `<div class="err">Cole o bloco firebaseConfig ou a chave de outro aparelho.</div>`; return; }
+  const k = p?.k || (cfg.sync?.mode !== "google" && cfg.sync?.k) || randomCode();
+  if (p?.k && entries.length && !confirm("Os registros deste aparelho serão unidos aos da nuvem. Continuar?")) return;
+  startSync("chave", c, k);
   $("#syncMsg").innerHTML = `<p><span class="spin"></span>Conectando…</p>`;
   await syncNow();
-  if ($("#syncTag").textContent === "☁️ ok") $("#syncMsg").innerHTML = `<div class="ok">Sincronização ativada.</div>`;
+  if ($("#syncTag").textContent === "☁️ ok") $("#syncMsg").innerHTML = `<div class="ok">Sincronização por chave ativada.</div>`;
   fillSyncInfo();
 };
 $("#syncCopy").onclick = async () => {
-  if (!cfg.sync) return alert("Ative a sincronização primeiro.");
-  const key = btoa(unescape(encodeURIComponent(JSON.stringify(cfg.sync))));
-  try { await navigator.clipboard.writeText(key); alert("Chave copiada. No outro aparelho, cole em Configuração do Firebase e toque em Ativar."); }
+  if (cfg.sync?.mode !== "chave") return alert("A chave só existe no modo sem login. Com o Google, basta entrar com a mesma conta no outro aparelho.");
+  const key = btoa(unescape(encodeURIComponent(JSON.stringify({ c: cfg.sync.c, k: cfg.sync.k }))));
+  try { await navigator.clipboard.writeText(key); alert("Chave copiada. No outro aparelho, cole em Configuração do Firebase e toque em Usar chave sem login."); }
   catch { prompt("Copie esta chave:", key); }
 };
-$("#syncOff").onclick = () => {
+$("#syncOff").onclick = async () => {
   if (!cfg.sync || !confirm("Desativar a sincronização neste aparelho? Os dados continuam aqui e na nuvem.")) return;
+  try { if (fbMod) await fbMod.signOut(fbApp(cfg.sync.c).auth); } catch {}
   delete cfg.sync; fb = null; save("cal_cfg", cfg); setSyncTag(""); fillSyncInfo();
 };
 function fillSyncInfo(){
-  $("#syncInfo").innerHTML = cfg.sync
-    ? `Ativa no projeto <b>${esc(cfg.sync.c.projectId)}</b>. Para usar em outro aparelho, toque em "Copiar chave" e cole lá.`
-    : `Desativada: os registros estão só neste aparelho.`;
+  const s = cfg.sync;
+  $("#syncInfo").innerHTML = !s ? `Desativada: os registros estão só neste aparelho.`
+    : s.mode === "google" ? `Conectado com o Google${s.email ? " (" + esc(s.email) + ")" : ""} no projeto <b>${esc(s.c.projectId)}</b>.`
+    : `Ativa por chave no projeto <b>${esc(s.c.projectId)}</b>.`;
+  $("#fbCfgBox").style.display = s || FB_CONFIG ? "none" : "";
 }
 document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") syncNow(); });
 window.addEventListener("online", syncNow);
@@ -897,6 +953,7 @@ function openCfg(){
   $("#cfgKey").value = cfg.key || ""; $("#cfgCKey").value = cfg.ckey || ""; $("#cfgProv").value = cfg.prov || "gemini";
   $("#cfgGoal").value = meta.goal; fillModels(cfg.models || []);
   $("#cfgFb").value = ""; $("#syncMsg").innerHTML = ""; fillSyncInfo();
+  loadFbMod().then(() => { const c = pendingConfig(); if (c) fbApp(c); }).catch(() => {});
   const L = Object.entries(meta.learned).filter(([,a]) => a.length >= 2).sort((a,b) => b[1].length - a[1].length);
   $("#learnedList").innerHTML = L.length
     ? L.slice(0, 30).map(([k,a]) => `${esc(k)}: ~${r0(median(a))} g <span style="opacity:.6">(${a.length}×)</span>`).join(" · ") + `<br><button class="btn sm del" id="forget" style="margin-top:6px">Esquecer porções</button>`
