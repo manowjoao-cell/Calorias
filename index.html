@@ -772,7 +772,12 @@ $("#descGo").onclick = () => {
 //  google: calorias/{uid do Google}; só o dono acessa.
 //  chave:  calorias/{código aleatório}; login anônimo, quem tem o código acessa.
 // A configuração do Firebase não é segredo: identifica o projeto, quem protege os dados são as regras.
-const FB_CONFIG = null; // preenchido quando a configuração do projeto for fixada no app
+const FB_CONFIG = { // projeto "calorias-9e7fb" (identifica o projeto; não é segredo)
+  apiKey: "AIzaSyDGyV7zozZaz_8N5nAfVMkuq3IcZJfg36g",
+  authDomain: "calorias-9e7fb.firebaseapp.com",
+  projectId: "calorias-9e7fb",
+  appId: "1:413572392249:web:f13ef1cf244ec351b6b4e8"
+};
 let fb = null, fbMod = null;
 let dirtyMonths = new Set(load("cal_dirty", []));
 let metaDirty = load("cal_metaDirty", false);
@@ -878,7 +883,7 @@ function syncErrMsg(e){
 }
 function pendingConfig(){
   const p = parseFbConfig($("#cfgFb").value);
-  return p?.c || cfg.sync?.c || FB_CONFIG;
+  return p?.c || FB_CONFIG || cfg.sync?.c;
 }
 function startSync(mode, c, k){
   cfg.sync = { c, mode, k }; fb = null; save("cal_cfg", cfg);
