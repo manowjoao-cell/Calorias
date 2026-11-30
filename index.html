@@ -300,6 +300,7 @@ async function callModel(model, parts){
 
 const toItens = data => (data.itens || []).map(i => ({ nome: i.nome, g: Math.max(0, +i.gramas || 0), k100: +i.kcal_100g || 0, p100: +i.proteina_100g || 0, c100: +i.carbo_100g || 0, f100: +i.gordura_100g || 0 }));
 const CLAUDE_MODEL = "claude-haiku-5-5";
+let lastUsage = null; // { prov, model, inp, out }
 
 async function analyzeClaude({ b64, text }, onStatus){
   const content = [];
@@ -319,6 +320,7 @@ async function analyzeClaude({ b64, text }, onStatus){
     } catch { lastErr = "A conexão com a Anthropic falhou. Mantenha o app aberto durante a análise."; r = null; }
     if (r && r.ok) {
       const j = await r.json();
+      lastUsage = { prov: "claude", model: CLAUDE_MODEL, inp: j.usage?.input_tokens || 0, out: j.usage?.output_tokens || 0 };
       const txt = (j.content || []).filter(c => c.type === "text").map(c => c.text).join("");
       const a = txt.indexOf("{"), b = txt.lastIndexOf("}");
       if (a < 0 || b < 0) throw new Error("O Claude não devolveu uma lista de alimentos. Tente de novo.");
@@ -373,7 +375,8 @@ async function analyzeGemini({ b64, text }, onStatus){
     }
   }
   if (!res.ok) throw new Error(lastErr);
-  const j = res.j;
+  const j = res.j, um = j.usageMetadata || {};
+  lastUsage = { prov: "gemini", model: j.modelVersion || cfg.model, inp: um.promptTokenCount || 0, out: (um.candidatesTokenCount || 0) + (um.thoughtsTokenCount || 0) };
   const txt = (j.candidates?.[0]?.content?.parts || []).map(p => p.text || "").join("");
   return toItens(JSON.parse(txt));
 }
@@ -467,13 +470,28 @@ function newMeal(){
   return { id: Date.now().toString(36) + Math.random().toString(36).slice(2,6), date, time: now.toTimeString().slice(0,5), tipo: tipoPorHora(), itens: [] };
 }
 
+// preço por milhão de tokens em US$ (entrada, saída) e câmbio aproximado com IOF
+const PRICES = { claude: [0.10, 0.50] };
+const BRL = 5.25;
+function usageNote(){
+  const u = lastUsage; if (!u) return "";
+  const nf = n => n.toLocaleString("pt-BR");
+  let custo = "grátis";
+  if (u.prov === "claude") {
+    const [pi, po] = PRICES.claude;
+    const brl = (u.inp * pi + u.out * po) / 1e6 * BRL;
+    custo = "≈ R$ " + brl.toLocaleString("pt-BR", { minimumFractionDigits: 4, maximumFractionDigits: 4 });
+  }
+  return `<div class="note">${u.prov === "claude" ? "Claude" : "Gemini"} (${esc(u.model)}): ${nf(u.inp)} tokens de entrada + ${nf(u.out)} de saída · ${custo}</div>`;
+}
 async function runAnalysis(meal, input, previewUrl){
   meal.loading = true;
   openMeal(meal, previewUrl);
   setStatus(`<p><span class="spin"></span>Analisando…</p>`);
   try {
+    lastUsage = null;
     meal.itens = await analyze(input, msg => { if (draft === meal) setStatus(`<p><span class="spin"></span>${esc(msg)}</p>`); });
-    setStatus(meal.itens.length ? `<div class="note">Confira as quantidades: a IA acerta bem o alimento, mas a porção é estimativa.</div>` : `<div class="err">Não identifiquei comida. Adicione os itens manualmente.</div>`);
+    setStatus((meal.itens.length ? `<div class="note">Confira as quantidades: a IA acerta bem o alimento, mas a porção é estimativa.</div>` : `<div class="err">Não identifiquei comida. Adicione os itens manualmente.</div>`) + usageNote());
   } catch (e) {
     setStatus(`<div class="err">${esc(e.message)}</div><button class="btn sm pri" id="retryBtn">↻ Tentar de novo</button>`);
     const b = $("#retryBtn"); if (b) b.onclick = () => runAnalysis(meal, input, previewUrl);
