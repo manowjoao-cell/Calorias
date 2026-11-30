@@ -19,7 +19,7 @@
 body{margin:0;font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:var(--bg);color:var(--txt);padding-bottom:calc(110px + env(safe-area-inset-bottom))}
 header{background:var(--pri2);color:#fff;padding:calc(14px + env(safe-area-inset-top)) 16px 14px;display:flex;align-items:center;justify-content:space-between;gap:8px}
 header h1{font-size:18px;margin:0}
-#syncTag{font-size:12px;opacity:.85;margin-left:auto}
+#syncTag{font-size:12px;opacity:.9;margin-left:auto;background:none;border:0;color:inherit;padding:4px 6px;cursor:pointer;font-family:inherit}
 .ibtn{background:none;border:0;color:inherit;font-size:22px;padding:4px 8px;cursor:pointer}
 main{max-width:560px;margin:0 auto;padding:12px}
 .card{background:var(--card);border:1px solid var(--bd);border-radius:var(--r);padding:14px;margin-bottom:12px}
@@ -82,7 +82,7 @@ input,select,textarea{width:100%;padding:10px;border:1px solid var(--bd);border-
 <body>
 <header>
   <h1>Calorias</h1>
-  <span id="syncTag"></span>
+  <button id="syncTag" aria-label="Sincronizar agora"></button>
   <button class="ibtn" id="btnCfg" aria-label="Configurações">⚙️</button>
 </header>
 
@@ -864,7 +864,7 @@ const FB_CONFIG = { // projeto "calorias-9e7fb" (identifica o projeto; não é s
 let fb = null, fbMod = null;
 let dirtyMonths = new Set(load("cal_dirty", []));
 let metaDirty = load("cal_metaDirty", false);
-let pushTimer = null, syncing = false;
+let pushTimer = null, syncing = false, lastSync = null;
 const monthOf = d => d.slice(0, 7);
 function persistDirty(){ save("cal_dirty", [...dirtyMonths]); save("cal_metaDirty", metaDirty); }
 function markDirty(date){ dirtyMonths.add(monthOf(date)); persistDirty(); schedulePush(); }
@@ -945,7 +945,7 @@ async function syncNow(){
     if (metaDirty) { await fns.setDoc(fns.doc(db, root), plain(meta)); metaDirty = false; }
     persistDirty();
     if (changed) { saveEntries(); render(); }
-    setSyncTag("☁️ ok");
+    lastSync = new Date(); setSyncTag("☁️ " + lastSync.toTimeString().slice(0,5));
   } catch (e) {
     console.warn(e);
     setSyncTag(String(e?.message) === "google-signed-out" ? "☁️ entrar" : navigator.onLine ? "⚠️ sync" : "offline");
@@ -986,7 +986,7 @@ $("#syncGoogle").onclick = async () => {
     cfg.sync.email = res.user.email; save("cal_cfg", cfg);
     $("#syncMsg").innerHTML = `<p><span class="spin"></span>Sincronizando…</p>`;
     await syncNow();
-    if ($("#syncTag").textContent === "☁️ ok") $("#syncMsg").innerHTML = `<div class="ok">Conectado como ${esc(res.user.email)}.</div>`;
+    if (/^☁️ \d/.test($("#syncTag").textContent)) $("#syncMsg").innerHTML = `<div class="ok">Conectado como ${esc(res.user.email)}.</div>`;
     else { delete cfg.sync; fb = null; save("cal_cfg", cfg); setSyncTag(""); }
     fillSyncInfo();
   } catch (e) {
@@ -1008,7 +1008,7 @@ $("#syncOn").onclick = async () => {
   startSync("chave", c, k);
   $("#syncMsg").innerHTML = `<p><span class="spin"></span>Conectando…</p>`;
   await syncNow();
-  if ($("#syncTag").textContent === "☁️ ok") $("#syncMsg").innerHTML = `<div class="ok">Sincronização por chave ativada.</div>`;
+  if (/^☁️ \d/.test($("#syncTag").textContent)) $("#syncMsg").innerHTML = `<div class="ok">Sincronização por chave ativada.</div>`;
   else { delete cfg.sync; fb = null; save("cal_cfg", cfg); setSyncTag(""); } // não deixa ativa uma configuração que falhou
   fillSyncInfo();
 };
@@ -1030,6 +1030,11 @@ function fillSyncInfo(){
     : `Ativa por chave no projeto <b>${esc(s.c.projectId)}</b>.`;
   $("#fbCfgBox").style.display = FB_CONFIG ? "none" : "";
 }
+$("#syncTag").onclick = () => {
+  if (!cfg.sync) { openCfg(); return; }
+  if (/entrar|sync/.test($("#syncTag").textContent)) { openCfg(); syncNow(); return; }
+  syncNow();
+};
 document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") syncNow(); });
 window.addEventListener("online", syncNow);
 
